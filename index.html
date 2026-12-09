@@ -1075,7 +1075,7 @@ function showPhoto(src) { openViewer([src], 0); }
 // that item (or touches that menu card). The item/menu record keeps just a small thumbnail (photoUrl) + photoCount,
 // so the live inventory stays tiny. Older records that still carry photos[] inline keep working.
 const MAX_PHOTOS = 6, PHOTO_BUDGET = 800000;   // keeps the photos record well under Firestore's 1MB limit
-const THUMB_PX = { items: 320, menu: 480 };
+const THUMB_PX = { items: 480, menu: 640 };   // about 2× the size they're shown at, so they stay sharp on phone and Retina screens
 const itemPhotos = x => (x && x.photos && x.photos.length) ? x.photos.slice() : (x && x.photoUrl ? [x.photoUrl] : []);
 const photoCountOf = x => x ? (x.photoCount != null ? x.photoCount : itemPhotos(x).length) : 0;
 // Thumbnail first, then the rest in the order they were added
@@ -1164,7 +1164,7 @@ function photoGallery(d, inp) {
   if (d.list.length > 1) box.appendChild(el('p',{class:'gallery-hint'},'Tap ☆ to choose which photo is the thumbnail.'));
   return box;
 }
-const setupCam = after => setupPhotoInput('cam-input', () => S.photoDraft, 600, after);
+const setupCam = after => setupPhotoInput('cam-input', () => S.photoDraft, 1000, after);
 
 // Swipeable photo strip: swipe on phones, ‹ › on hover, dots underneath. Tap a photo to open the full-screen viewer.
 // Pass opts.record to show the record's thumbnail straight away and fetch the full photos only when needed
@@ -1958,7 +1958,7 @@ function pageMenuEdit() {
   const body = div({class:'page page-narrow'});
 
   if (!S.menuDraft) S.menuDraft = draftFrom(f);
-  const fi = setupPhotoInput('file-input', () => S.menuDraft, 800);
+  const fi = setupPhotoInput('file-input', () => S.menuDraft, 1000);
   body.appendChild(field('Photos (optional)', photoGallery(S.menuDraft, fi)));
 
   body.appendChild(field('Name', inp('text', f.name, 'e.g. Dango Set', v=>f.name=v)));
@@ -2819,7 +2819,7 @@ function pageRun() {
             act.appendChild(im);
           }
           act.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{padding:'8px 14px',fontSize:'13px'},onclick:()=>{
-            cam.onchange = async e => { const f = e.target.files[0]; if (!f) return; cam.value=''; S.runPhotos[i.id] = await resizeImg(f); rerenderKeepScroll(); };
+            cam.onchange = async e => { const f = e.target.files[0]; if (!f) return; cam.value=''; S.runPhotos[i.id] = await resizeImg(f, 1000); rerenderKeepScroll(); };
             cam.click();
           }}, ph ? 'Retake' : '📷 Photo'));
           strip.appendChild(act);
