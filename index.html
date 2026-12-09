@@ -1,0 +1,3131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WWSC Asset Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Montserrat',sans-serif;background:#fff;color:#000;min-height:100vh}
+#app{max-width:1100px;margin:0 auto;min-height:100vh;padding:0 20px}
+:root{
+  --navy:#C8102E;--navy-lt:#E0263F;
+  --green:#166534;--amber:#92400E;--red:#991B1B;
+  --gray:#6B7280;--light:#F5F5F5;--border:#E5E7EB;
+}
+
+/* Layout */
+.hdr{background:var(--navy);color:#fff;padding:14px 28px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:10;border-radius:0 0 8px 8px}
+.hdr-title{font-size:17px;font-weight:700;flex:1}
+.hdr-back{cursor:pointer;font-size:22px;line-height:1;padding-right:4px}
+.hdr-action{cursor:pointer;font-size:14px;font-weight:600;opacity:.9;padding-left:8px}
+.page{padding:28px 28px 60px}
+
+/* Stats */
+.stat-box{background:var(--light);border-radius:10px;padding:20px 30px;margin-bottom:20px;display:flex;gap:20px}
+.stat{flex:1;text-align:center}
+.stat-n{font-size:26px;font-weight:700;color:#111}
+.stat-n.amber{color:var(--amber)}
+.stat-n.red{color:var(--red)}
+.stat-label{font-size:11px;color:var(--gray);margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
+
+/* Buttons */
+.btn{display:block;width:100%;padding:14px 20px;border-radius:8px;border:none;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;text-align:center;margin-bottom:10px;transition:opacity .15s}
+.btn:active{opacity:.75}
+.btn-navy{background:var(--navy);color:#fff}
+.btn-outline{background:#fff;color:#000;border:1.5px solid #ccc}
+.btn-outline-navy{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+.btn-green{background:#166534;color:#fff}
+.btn-red{color:var(--red);border:1.5px solid var(--red);background:#fff}
+.btn-sm{padding:8px 14px;font-size:14px;width:auto;display:inline-block;margin-bottom:0}
+.btn-row{display:flex;gap:10px;margin-bottom:10px}
+.btn-row .btn{margin-bottom:0}
+
+/* Cards */
+.card{background:#fff;border:1.5px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;cursor:pointer}
+.card:active{background:var(--light)}
+.card-photo{width:100%;height:220px;object-fit:cover;border-radius:6px;display:block;margin-bottom:10px;background:var(--light)}
+.card-id{font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;margin-bottom:3px}
+.card-name{font-size:16px;font-weight:700;margin-bottom:5px}
+.card-meta{font-size:13px;color:var(--gray);display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+
+/* Badges */
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700}
+.b-avail{background:#DCFCE7;color:#166534}
+.b-borrow{background:#FEF3C7;color:#92400E}
+.b-missing{background:#FEE2E2;color:#991B1B}
+.b-leftover{background:#E0E7FF;color:#3730A3}
+.hist-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.hist-row{display:flex;gap:10px;font-size:13px;padding:3px 0}
+.hist-lbl{min-width:84px;color:var(--gray);font-weight:600}
+.hist-photo{display:block;width:100%;height:240px;object-fit:contain;background:var(--light);border-radius:10px;margin-top:10px;cursor:zoom-in}
+.comment{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.comment-meta{font-size:11px;color:var(--gray);margin-bottom:4px;font-weight:600}
+.comment-text{font-size:14px;white-space:pre-wrap}
+.b-overdue{background:#FEE2E2;color:#991B1B}
+
+/* Filter pills */
+.pills{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:16px;padding-bottom:4px}
+.pills::-webkit-scrollbar{display:none}
+.pill{padding:6px 14px;border-radius:20px;border:1.5px solid var(--border);font-size:13px;font-weight:600;cursor:pointer;background:#fff;white-space:nowrap;flex-shrink:0}
+.pill.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+
+/* Form */
+.field{margin-bottom:16px}
+.field label{display:block;font-size:12px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:15px;background:#fff;color:#000;outline:none;-webkit-appearance:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--navy)}
+.field textarea{min-height:72px;resize:vertical}
+.field select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236B7280' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px;cursor:pointer}
+
+/* Location grid */
+.loc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.loc-btn{padding:12px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:center;transition:all .1s}
+.loc-btn.sel{border-color:var(--navy);background:var(--navy);color:#fff}
+
+/* Misc */
+.divider{height:1px;background:var(--border);margin:20px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:1px;color:var(--navy);text-transform:uppercase;margin-bottom:4px}
+.section-title{font-size:16px;font-weight:700;margin-bottom:10px}
+.sub{color:var(--gray);font-size:14px;margin-top:4px;margin-bottom:16px}
+
+/* Alert boxes */
+.alert{padding:12px 14px;border-radius:8px;font-size:14px;margin-bottom:14px;line-height:1.5}
+.al-green{background:#DCFCE7;color:#166534}
+.al-amber{background:#FEF3C7;color:#92400E}
+.al-red{background:#FEE2E2;color:#991B1B}
+.al-navy{background:#FDECEE;color:#8A0C20}
+
+/* Photo */
+.photo-preview{width:100%;max-height:220px;object-fit:cover;border-radius:8px;display:block;margin-bottom:12px}
+.photo-drop{width:100%;height:150px;background:var(--light);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;border:2px dashed var(--border);margin-bottom:12px}
+.photo-drop-icon{font-size:36px}
+.photo-drop-label{font-size:14px;color:var(--gray);margin-top:6px}
+.detail-photo{width:100%;max-height:260px;object-fit:cover;display:block}
+.detail-photo-ph{width:100%;height:160px;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:52px}
+
+/* Log entries */
+.log-item{padding:12px 0;border-bottom:1px solid var(--border)}
+.log-item:last-child{border-bottom:none}
+.log-borrower{font-weight:700;font-size:15px}
+.log-meta{font-size:13px;color:var(--gray);margin-top:2px}
+.log-dot{font-size:12px;font-weight:700;margin-top:4px}
+
+/* Loading */
+.spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--navy);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-pg{text-align:center;padding:50px 20px}
+.loading-pg p{color:var(--gray);font-size:14px;margin-top:10px}
+
+/* Toast */
+.toast{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;z-index:999;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+
+/* Setup */
+.setup-wrap{padding:32px 20px;max-width:480px;margin:0 auto}
+.setup-icon{width:64px;height:64px;background:var(--navy);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;margin:0 auto 16px}
+.setup-textarea{width:100%;height:160px;padding:12px;border:1.5px solid var(--border);border-radius:8px;font-family:monospace;font-size:12px;resize:vertical;outline:none;line-height:1.6;color:#333}
+.setup-textarea:focus{border-color:var(--navy)}
+
+
+/* Success */
+.success-wrap{text-align:center;padding:50px 20px}
+.success-icon{font-size:64px;margin-bottom:20px}
+
+@media print{
+  .no-print{display:none!important}
+  .hdr{display:none!important}
+}
+
+.welcome-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;text-align:center}
+.welcome-title{font-size:40px;font-weight:800;margin-bottom:10px;color:#000;letter-spacing:-1px}
+.welcome-sub{font-size:17px;color:var(--gray);margin-bottom:56px;font-weight:500}
+.welcome-cards{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;width:100%;max-width:1000px}
+.welcome-card{flex:1 1 180px;min-width:180px;background:#fff;border:2px solid var(--border);border-radius:16px;padding:40px 18px;cursor:pointer;transition:all .2s ease;text-align:center;display:flex;align-items:center;justify-content:center;min-height:120px}
+.wc-label{font-size:17px;font-weight:700;color:#000;letter-spacing:-.2px}
+.bento-grid .card{margin-bottom:0}
+
+/* Consistent button lift animation */
+.btn-lift{transition:all .2s ease!important;border:2px solid var(--navy)!important;border-radius:10px!important;padding:14px 20px!important;font-weight:700!important;cursor:pointer;font-family:inherit;font-size:15px}
+.btn-lift-navy{background:#fff;color:#333;border-color:#ccc!important}
+.btn-lift-outline{background:#fff;color:#333;border-color:#ccc!important}
+.btn-side-row{display:flex;gap:14px;margin-bottom:10px}
+.btn-side-row .btn-lift{flex:1}
+
+/* Sheet view */
+.sheet-table{width:100%;border-collapse:collapse;font-size:14px}
+.sheet-table th{padding:10px 14px;text-align:left;border-bottom:2px solid var(--border);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);cursor:pointer;user-select:none;white-space:nowrap;background:#fff;position:sticky;top:0}
+.sheet-table th:hover{color:var(--navy)}
+.sheet-table td{padding:10px 14px;border-bottom:1px solid var(--border);font-size:14px;vertical-align:middle}
+.sheet-wrap{overflow-x:auto;border:1.5px solid var(--border);border-radius:10px;margin-top:4px}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.modal-box{background:#fff;border-radius:16px;padding:32px 28px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.modal-icon{font-size:40px;margin-bottom:14px}
+.modal-title{font-size:18px;font-weight:700;margin-bottom:10px}
+.modal-body{font-size:14px;color:var(--gray);line-height:1.6;margin-bottom:24px}
+.modal-loc{font-weight:700;color:var(--navy)}
+.modal-btns{display:flex;flex-direction:column;gap:10px}
+
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.shake{animation:shake .35s ease}
+
+/* ─── Merch store ─── */
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-bottom:110px}
+.shop-card{border:1.5px solid var(--border);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.shop-photo{width:100%;height:200px;object-fit:cover;background:var(--light);display:block}
+.shop-photo-ph{width:100%;height:200px;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:44px}
+.shop-info{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
+.shop-name{font-size:15px;font-weight:700}
+.shop-price{font-size:16px;font-weight:800;color:var(--navy)}
+.shop-stock{font-size:12px;color:var(--gray);font-weight:600}
+.qty-row{display:flex;align-items:center;gap:10px;margin-top:auto}
+.qty-btn{width:38px;height:38px;border-radius:10px;border:2px solid var(--navy);background:#fff;color:var(--navy);font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.qty-btn:active{background:var(--navy);color:#fff}
+.qty-btn:disabled{border-color:var(--border);color:var(--border);cursor:default}
+.qty-n{min-width:34px;text-align:center;font-size:17px;font-weight:800}
+.cart-bar{position:fixed;bottom:72px;left:12px;right:12px;border-radius:14px;background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;z-index:50;box-shadow:0 -6px 24px rgba(0,0,0,.15)}
+.cart-bar-info{font-size:15px;font-weight:700}
+.cart-bar-btn{background:#fff;color:var(--navy);border:none;border-radius:10px;padding:12px 22px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.cart-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.cart-line img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0}
+.cart-line-info{flex:1;min-width:0}
+.cart-line-name{font-weight:700;font-size:14px}
+.cart-line-price{font-size:13px;color:var(--gray)}
+.total-row{display:flex;justify-content:space-between;font-size:17px;font-weight:800;padding:16px 0;border-top:2px solid #000;margin-top:6px}
+/* Order status badges */
+.b-await{background:#FDECEE;color:#8A0C20}
+.b-pending{background:#FEF3C7;color:#92400E}
+.b-fulfilled{background:#DCFCE7;color:#166534}
+.b-cancelled{background:#F3F4F6;color:#6B7280}
+.b-online{background:#EDE9FE;color:#5B21B6}
+.b-booth{background:#FFEDD5;color:#9A3412}
+/* Order cards (admin) */
+.order-card{border:1.5px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px;background:#fff}
+.order-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.order-id{font-size:14px;font-weight:800;color:var(--navy);letter-spacing:.5px}
+.order-meta{font-size:13px;color:var(--gray);margin-bottom:4px}
+.order-lines{margin:10px 0;padding:10px 14px;background:var(--light);border-radius:8px;font-size:14px}
+.order-line{display:flex;justify-content:space-between;padding:3px 0}
+.order-total{display:flex;justify-content:space-between;font-weight:800;border-top:1.5px solid var(--border);margin-top:6px;padding-top:6px}
+.order-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.pay-qr-wrap{display:flex;flex-direction:column;align-items:center;padding:20px;border:2px dashed var(--border);border-radius:14px;margin:18px 0}
+.pulse-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--amber);margin-right:8px;animation:pulse 1.2s ease infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ─── Tuck shop menu ─── */
+.menu-desc{font-size:13px;color:var(--gray);line-height:1.45}
+.tribe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.ticket-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;align-items:start;margin-bottom:10px}
+.ticket{margin-bottom:0}
+.ticket-done{background:#E9E9EB;border-color:#D4D4D8}
+.ticket-done .order-lines{background:#DCDCDF}
+.ticket-done .order-id,.ticket-done .order-lines,.ticket-done .order-meta{color:#52525B}
+.stat-link{cursor:pointer;border-radius:8px;padding:6px 0;transition:background .15s}
+.putback-row{display:flex;align-items:center;gap:12px;margin:0 0 10px 30px;padding:12px 14px;border:1.5px dashed var(--navy);border-radius:10px;background:#FFF7F8;flex-wrap:wrap}
+.make-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:24px}
+.make-tile{background:var(--light);border-radius:12px;padding:16px 12px;text-align:center}
+.make-n{font-size:34px;font-weight:800;color:var(--navy)}
+.make-name{font-size:14px;font-weight:700;margin-top:4px}
+
+/* ─── Shared responsive grids ─── */
+.bento-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.bento-photo{width:100%;height:220px;object-fit:cover;display:block;background:var(--light)}
+.bento-photo-ph{width:100%;height:220px;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:48px}
+.detail-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+.detail-grid.last{margin-bottom:20px}
+/* Centered narrow pages (checkout, payment, fulfilment) */
+.page-narrow{max-width:600px;margin:0 auto}
+
+/* Hover effects only on devices with a mouse, so a tapped card or button doesn't stay red on phones */
+@media(hover:hover){
+  .welcome-card:hover{border-color:var(--navy);background:var(--navy);color:#fff;transform:translateY(-4px);box-shadow:0 10px 30px rgba(200,16,46,.18)}
+  .welcome-card:hover .wc-label{color:#fff}
+  .btn-lift:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(200,16,46,.18)!important}
+  .sheet-table tr:hover td{background:var(--light);cursor:pointer}
+  .stat-link:hover{background:#E9E9EB}
+  .btn-lift-navy:hover{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)!important}
+  .btn-lift-outline:hover{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)!important}
+}
+.btn-lift:active{transform:translateY(1px)}
+.stat-box{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.action-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.action-row .btn-lift{width:100%}
+.detail-photo{width:100%;height:280px;max-height:none;object-fit:contain;background:var(--light)}
+.sheet-table td:first-child{white-space:nowrap}
+.drop-overlay{position:fixed;inset:0;background:rgba(200,16,46,.10);border:4px dashed var(--navy);z-index:2000;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.drop-overlay-box{background:#fff;color:var(--navy);font-weight:800;font-size:18px;padding:18px 26px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.link-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:#fff}
+.link-text{flex:1;min-width:0}
+.link-label{font-size:13px;font-weight:700;margin-bottom:2px}
+.link-url{font-size:12px;color:var(--gray);overflow-wrap:anywhere}
+.link-copy{padding:8px 16px!important;font-size:13px!important;flex-shrink:0}
+
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.gallery-tile{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--light);border:2px solid transparent}
+.gallery-tile.starred{border-color:var(--navy)}
+.gallery-tile img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.gallery-add{border:2px dashed var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-size:12px;color:var(--gray);text-align:center;padding:6px}
+.g-star,.g-del{position:absolute;top:6px;width:30px;height:30px;border-radius:50%;border:none;background:rgba(255,255,255,.92);cursor:pointer;font-size:17px;line-height:30px;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.g-star{left:6px;color:var(--navy)}
+.g-del{right:6px;color:#333;font-size:20px}
+.g-tag{position:absolute;left:0;right:0;bottom:0;background:var(--navy);color:#fff;font-size:10px;font-weight:700;text-align:center;padding:3px 0;letter-spacing:.3px;text-transform:uppercase}
+.gallery-hint{font-size:12px;color:var(--gray);margin-top:8px}
+.photo-strip{display:flex;gap:8px;overflow-x:auto;padding:10px 28px 0}
+.strip-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent;flex-shrink:0;opacity:.75}
+.strip-thumb.on{border-color:var(--navy);opacity:1}
+
+.carousel{position:relative}
+.carousel-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.carousel-track::-webkit-scrollbar{display:none}
+.carousel-track>img{flex:0 0 100%;min-width:100%;scroll-snap-align:center;scroll-snap-stop:always;user-select:none;-webkit-user-drag:none}
+.car-btn{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.94);color:#222;font-size:24px;line-height:34px;padding:0;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);opacity:0;transition:opacity .15s;z-index:2;font-family:inherit}
+.car-prev{left:10px}.car-next{right:10px}
+.carousel:hover .car-btn{opacity:1}
+.carousel-dots{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.carousel-dots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.carousel-dots span.on{background:var(--navy);box-shadow:none}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:3000}
+.viewer-track{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.viewer-track::-webkit-scrollbar{display:none}
+.viewer-slide{flex:0 0 100%;min-width:100%;height:100%;display:flex;align-items:center;justify-content:center;scroll-snap-align:center;scroll-snap-stop:always;padding:60px 16px}
+.viewer-slide img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;user-select:none}
+.viewer-close{position:fixed;top:14px;right:14px;width:42px;height:42px;border-radius:50%;border:none;background:rgba(255,255,255,.94);color:#222;font-size:26px;line-height:40px;padding:0;cursor:pointer;z-index:3;font-family:inherit}
+.viewer-count{position:fixed;top:24px;left:0;right:0;text-align:center;color:#fff;font-weight:700;font-size:14px;pointer-events:none}
+.viewer .viewer-nav{position:fixed;opacity:1;width:46px;height:46px;line-height:44px;font-size:28px}
+@media(hover:none){.car-btn{display:none}}
+.chk{width:20px;height:20px;margin:0;flex-shrink:0;cursor:pointer;accent-color:var(--navy)}
+.field input.chk{width:20px;height:20px;padding:0;border:none;-webkit-appearance:auto;appearance:auto;background:none}
+.chk-box{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px;padding:12px 14px;border:1.5px solid var(--border);border-radius:8px;background:#fff}
+.chk-item{display:flex;align-items:center;gap:10px}
+.field label.chk-label,.chk-label{display:inline;margin:0;font-size:15px;font-weight:600;color:#000;text-transform:none;letter-spacing:0;cursor:pointer}
+
+.menu-where{font-size:12px;color:var(--gray);font-weight:600}
+.field-hint{font-size:12px;color:var(--gray);margin:-8px 0 14px;line-height:1.5}
+.shop-card.redeem{background:var(--navy);border-color:var(--navy);color:#fff}
+.shop-card.redeem .shop-name,.shop-card.redeem .shop-price{color:#fff}
+.shop-card.redeem .menu-desc,.shop-card.redeem .menu-where{color:rgba(255,255,255,.85)}
+.shop-card.redeem .shop-photo,.shop-card.redeem .shop-photo-ph{background:#A80D26}
+.shop-card.redeem .qty-row span{color:rgba(255,255,255,.85)!important}
+.redeem-tag{align-self:flex-start;border:1.5px solid #fff;color:#fff;border-radius:20px;font-size:10px;font-weight:800;padding:3px 10px;text-transform:uppercase;letter-spacing:.5px}
+
+.menu-tags{display:flex;gap:6px;flex-wrap:wrap}
+.menu-tags .redeem-tag{align-self:auto}
+.soldout-tag{border-radius:20px;font-size:10px;font-weight:800;padding:3px 10px;text-transform:uppercase;letter-spacing:.5px;background:#4B5563;color:#fff;border:1.5px solid #4B5563}
+.shop-card.sold-out{background:#F3F4F6;border-color:#E5E7EB}
+.shop-card.sold-out .shop-photo,.shop-card.sold-out .shop-photo-ph{filter:grayscale(1);opacity:.55}
+.shop-card.sold-out .shop-name,.shop-card.sold-out .shop-price,.shop-card.sold-out .menu-desc,.shop-card.sold-out .menu-where{color:#9CA3AF}
+.shop-card.sold-out .shop-price{text-decoration:line-through}
+.shop-card.redeem.sold-out{background:#9CA3AF;border-color:#9CA3AF}
+.shop-card.redeem.sold-out .shop-name,.shop-card.redeem.sold-out .shop-price,.shop-card.redeem.sold-out .menu-desc{color:#fff}
+.soldout-btn{width:100%;padding:8px 12px!important;font-size:13px!important;margin-top:4px}
+
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.pick-count{font-size:13px;font-weight:800;color:var(--navy)}
+.pick-search{width:100%;padding:10px 14px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:15px;margin-bottom:14px;outline:none}
+.pick-search:focus{border-color:var(--navy)}
+.pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.pick-card{position:relative;border:2px solid var(--border);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;display:flex;flex-direction:column;transition:background .12s,border-color .12s;user-select:none}
+.pick-photo{width:100%;height:130px;object-fit:cover;display:block;background:var(--light)}
+.pick-photo-ph{display:flex;align-items:center;justify-content:center;font-size:40px}
+.pick-info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}
+.pick-name{font-size:14px;font-weight:700;line-height:1.3}
+.pick-meta{font-size:11px;color:var(--gray)}
+.pick-why{font-size:11px;font-weight:700;color:#6B7280;margin-top:2px}
+.pick-tick{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;background:#fff;color:var(--navy);font-weight:900;font-size:16px;line-height:28px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.2);display:none}
+.pick-card.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.pick-card.on .pick-meta{color:rgba(255,255,255,.85)}
+.pick-card.on .pick-tick{display:block}
+.pick-card.off{cursor:default;opacity:.45;filter:grayscale(.6)}
+.putback-where{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.putback-label{font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:.5px}
+.putback-where strong{font-size:16px;color:var(--navy)}
+.putback-note{font-size:12px;color:var(--gray)}
+.putback-act{display:flex;align-items:center;gap:10px}
+.putback-thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;cursor:zoom-in}
+.seg{display:inline-flex;border:1.5px solid var(--navy);border-radius:20px;overflow:hidden;flex-shrink:0}
+.seg-btn{border:none;background:#fff;color:var(--navy);font-family:inherit;font-weight:700;font-size:12px;padding:6px 12px;cursor:pointer}
+.seg-btn.on{background:var(--navy);color:#fff}
+
+.trans-box{border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;margin:6px 0 10px;background:#fff}
+.trans-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.trans-car{flex:1;min-width:200px}
+.trans-car select,.trans-car input{width:100%;padding:8px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;background:#fff}
+.trans-apply{padding:8px 16px!important;font-size:13px!important}
+.trans-row{display:flex;align-items:center;gap:12px;padding:9px 6px;border-bottom:1px solid #F1F1F1;cursor:pointer;border-radius:8px}
+.trans-row.on{background:#FFF1F2}
+.trans-head{cursor:default;font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:.5px}
+.trans-head .trans-legs{display:none}
+.trans-name{flex:1;min-width:0;font-size:14px}
+.trans-legs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.trans-chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:14px;background:var(--light);white-space:nowrap}
+.trans-chip.unset{background:#FEE2E2;color:#991B1B}
+.trans-chip-l{font-weight:600;color:var(--gray)}
+.trans-chip.unset .trans-chip-l{color:#B91C1C}
+
+.stepper{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.step{border:1.5px solid var(--border);background:#fff;color:var(--gray);border-radius:20px;padding:7px 16px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.step.done{border-color:var(--navy);color:var(--navy)}
+.step.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.wizard-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);flex-wrap:wrap}
+.wizard-right{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.wizard-nav .btn-lift{padding:12px 20px!important}
+.run-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
+.draft-card{border-style:dashed}
+
+/* ─── Phone / small screens ─── */
+@media(max-width:699px){
+  .welcome-cards{flex-direction:column;gap:12px;max-width:420px;margin:0 auto}
+  .welcome-card{padding:22px 18px;min-height:0;width:100%}
+  .welcome-title{font-size:32px}
+  .welcome-sub{margin-bottom:32px}
+  .bento-grid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .bento-photo,.bento-photo-ph,.card-photo{height:150px}
+  .shop-grid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .shop-photo,.shop-photo-ph{height:150px}
+  .shop-info{padding:10px 10px 12px}
+  .shop-name{font-size:14px}
+}
+@media(max-width:560px){
+  #app{padding:0 10px}
+  .page{padding:20px 12px 60px}
+  .hdr{padding:12px 14px}
+  .hdr-title{font-size:15px}
+  .detail-body{padding:18px 12px!important}
+  .detail-grid{grid-template-columns:1fr 1fr}
+  .stat-box{gap:4px;padding:14px 8px}
+  .stat-n{font-size:20px}
+  .stat-label{font-size:9px;letter-spacing:.2px}
+  .action-row{grid-template-columns:1fr;gap:10px}
+  .detail-photo{height:220px}
+  .link-row{padding:10px 12px}\n  .form-grid{grid-template-columns:1fr}\n  .pick-grid{grid-template-columns:repeat(2,1fr);gap:8px}\n  .pick-photo{height:96px}\n  .putback-row{margin-left:0}\n  .wizard-nav,.wizard-right{width:100%}\n  .wizard-right .btn-lift,.wizard-nav>.btn-lift{flex:1}\n  .trans-row{flex-wrap:wrap}\n  .trans-legs{width:100%;justify-content:flex-start;padding-left:32px}\n  .gallery{grid-template-columns:repeat(3,1fr);gap:8px}\n  .photo-strip{padding:10px 12px 0}
+  .btn-side-row{flex-direction:column}
+  .btn-row{flex-wrap:wrap}
+  .cart-line{flex-wrap:wrap;row-gap:8px}
+  .cart-line-total{min-width:0!important;margin-left:auto}
+  .cart-bar{padding:12px 14px}
+  .cart-bar-info{font-size:14px}
+  .cart-bar-btn{padding:11px 16px;font-size:14px}
+  .qty-btn{width:34px;height:34px;font-size:18px}
+  .qty-n{min-width:28px;font-size:15px}
+  .order-card{padding:14px 12px}
+  .order-actions .btn{flex:1 1 auto}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<input type="file" accept="image/*" capture="environment" id="cam-input" style="display:none">
+<input type="file" accept="image/*" id="file-input" style="display:none">
+<script>
+// ─── CONSTANTS ────────────────────────────────────────
+const CATS = []; // categories are whatever users add
+const CAMPS = ['JuYoung', 'Oldies'];
+const RET_LOCS = [];
+const BORROW_DAYS = 7;
+const ID_PREFIX = 'WWSC';
+const LS_FB   = 'wwsc-fb-config';
+const LS_SESS = 'wwsc-admin-sess';
+
+// ─── BAKED-IN CREDENTIALS (no setup screen for users) ─
+// WWSC Firebase project (web config is public by design; Firestore/Storage rules protect the data)
+const BAKED_FB = {
+  apiKey: "AIzaSyCDl0oSaS2u70BPnPfiuKhWnh7J7x5kdG0",
+  authDomain: "wwsc-tuck-shop.firebaseapp.com",
+  projectId: "wwsc-tuck-shop",
+  storageBucket: "wwsc-tuck-shop.firebasestorage.app",
+  messagingSenderId: "508211840627",
+  appId: "1:508211840627:web:87bf7a4028905043a6cc06"
+};
+
+
+// ─── STATE ────────────────────────────────────────────
+const S = {
+  page: 'loading',
+  db: null, itemsLive: false,
+  items: [], currentItem: null, currentLogs: [],
+  isAdmin: false, pendingFn: null, pinInput: '',
+  photoDraft: null, addStep: 'capture',
+  addForm: { name:'', category:'Categorise Later', storageLocation:'', notes:'', availableForBorrow:true, isConsumable:false, inventoryCount:0, boxId:null, isBox:false },
+  takeForm: { name:'', contact:'', quantity:1, reason:'' },
+  restockAmount: 0,
+  savedId: '',
+  editForm: null, confirmDel: false,
+  borrowForm: { name:'', contact:'', reason:'', returnDate:'' }, borrowReturnDate: null,
+  retConfirmed: false, retLocation: '', retThumb: null,
+  filter: 'All', statusFilter: 'All', ownerFilter: 'All', search: '', navStack: [],
+  viewMode: 'bento', sortField: 'id', sortDir: 'asc',
+  showBorrowPopup: false, borrowDirectAccess: false, enlargedPhoto: null, takeMode: false, showTakePopup: false, takeDirectAccess: false,
+  loading: false,
+  // Tuck shop
+  cart: {}, kiosk: false, orderForm: { tribe:'', name:'' }, placedOrderId: null,
+  orders: [], menu: [], tuck: {}, tuckUnsub: false, kitchenTab: 'make', confirmCancelId: null,
+  menuEdit: null, menuThumb: null, sumCamp: null, tuckForm: null, menuCamp: null, srMode: false, kitchenCamp: null, testBusy: null, confirmWipe: false, placedTotal: 0,
+  // Boxes / kits
+  showKitPopup: false, boxManageSel: null, boxManageSearch: '',
+  // Camp runs (pack-out / pack-down)
+  campRuns: [], currentRun: null, runForm: null, runSel: null, runSearch: '',
+  runRetSel: null, runRetLoc: '', runPhotos: {}, confirmCloseRun: false,
+};
+
+
+// ─── NAVIGATION ───────────────────────────────────────
+function go(page) {
+  S.navStack.push(S.page);
+  S.page = page;
+  render();
+}
+function goBack() {
+  const prev = S.navStack.pop();
+  S.page = prev || 'welcome';
+  render();
+}
+function goWelcome() {
+  S.navStack = [];
+  S.page = 'welcome';
+  render();
+}
+
+// ─── FIREBASE ─────────────────────────────────────────
+function fbInit(cfg) {
+  try {
+    if (firebase.apps.length) firebase.apps.forEach(a => a.delete());
+    firebase.initializeApp(cfg);
+    S.db = firebase.firestore();
+    S.db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn('Offline cache off:', e.code));
+    return true;
+  } catch(e) { console.error(e); return false; }
+}
+
+async function nextId(type) {
+  const ref = S.db.collection('_counters').doc(type);
+  const pre = { items: ID_PREFIX, consumables: 'CLOG', orders: 'ORD', runs: 'RUN', menu: 'MENU' }[type] || 'LOG';
+  const fmt = n => `${pre}-${String(n).padStart(3,'0')}`;
+  try {
+    return await S.db.runTransaction(async t => {
+      const doc = await t.get(ref);
+      const n = (doc.exists ? doc.data().n : 0) + 1;
+      t.set(ref, { n }, { merge: true });
+      return fmt(n);
+    });
+  } catch(e) {
+    // Fallback when transactions are refused (e.g. quota): read the counter, also look at IDs already in use, write it back
+    console.warn('nextId fallback', e && e.code);
+    let n = 0;
+    try { const d = await ref.get({ source:'server' }); n = d.exists ? (d.data().n||0) : 0; } catch(_) { try { const d = await ref.get(); n = d.exists ? (d.data().n||0) : 0; } catch(__) {} }
+    const used = (type==='items' ? (S.items||[]).map(i=>i.id) : type==='runs' ? (S.campRuns||[]).map(r=>r.runId) : type==='menu' ? (S.menu||[]).map(m=>m.id) : type==='orders' ? (S.orders||[]).map(o=>o.orderId) : [])
+      .map(id => parseInt(String(id||'').split('-').pop(), 10)).filter(x => !isNaN(x));
+    n = Math.max(n, ...used, 0) + 1;
+    await ref.set({ n }, { merge: true });
+    return fmt(n);
+  }
+}
+
+function sortItems(arr) { return arr.sort((a,b) => tsMs(b.dateAdded)-tsMs(a.dateAdded)); }
+
+// One live listener keeps S.items current; after the first download only changes travel.
+function subscribeItems() {
+  return new Promise((resolve, reject) => {
+    let first = true;
+    S.db.collection('items').onSnapshot(snap => {
+      S.items = sortItems(snap.docs.map(d => ({ ...d.data() })));
+      S.itemsLive = true;
+      if (first) { first = false; resolve(); return; }
+      if (S.page==='list') updateList();
+      else if (S.page==='home') rerenderKeepScroll();
+    }, err => { console.error('items listener', err); if (first) { first = false; reject(err); } });
+  });
+}
+
+async function loadItems() {
+  let snap;
+  try { snap = await S.db.collection('items').get(S.itemsLive ? { source:'cache' } : undefined); }
+  catch(e) { snap = await S.db.collection('items').get(); }
+  return sortItems(snap.docs.map(d => ({ ...d.data() })));
+}
+
+async function loadItem(id) {
+  let doc;
+  try { doc = await S.db.collection('items').doc(id).get(S.itemsLive ? { source:'cache' } : undefined); }
+  catch(e) { doc = await S.db.collection('items').doc(id).get(); }
+  return doc.exists ? { ...doc.data() } : null;
+}
+
+async function writeItem(id, data) {
+  await S.db.collection('items').doc(id).set(data, { merge: true });
+}
+
+async function removeItem(id) {
+  await S.db.collection('items').doc(id).delete();
+}
+
+// Photos are stored inside the Firestore doc (free plan has no file storage).
+// resizeImg keeps them ~30-60 KB, well under Firestore's 1 MB-per-doc limit.
+async function uploadPhoto(b64, id) { return 'data:image/jpeg;base64,'+b64; }
+
+async function loadLogs(itemId) {
+  const snap = await S.db.collection('borrowLogs').where('itemId','==',itemId).get();
+  return snap.docs.map(d => ({ ...d.data() })).sort((a,b) => tsMs(b.borrowDate) - tsMs(a.borrowDate));
+}
+
+async function writeLog(logId, data) {
+  await S.db.collection('borrowLogs').doc(logId).set(data, { merge: true });
+}
+
+async function loadConsumableLogs(itemId) {
+  const snap = await S.db.collection('consumableLogs')
+    .where('itemId','==',itemId).get();
+  const logs = snap.docs.map(d => ({ ...d.data() }));
+  // Sort newest first client-side (avoids needing a composite index)
+  logs.sort((a,b)=>{
+    const ta=a.timestamp&&a.timestamp.toDate?a.timestamp.toDate().getTime():0;
+    const tb=b.timestamp&&b.timestamp.toDate?b.timestamp.toDate().getTime():0;
+    return tb-ta;
+  });
+  return logs;
+}
+
+async function writeConsumableLog(logId, data) {
+  await S.db.collection('consumableLogs').doc(logId).set(data, { merge: true });
+}
+
+async function verifyPin(pin) {
+  const hash = await sha256(pin);
+  return hash === "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
+}
+
+// ─── UTILS ────────────────────────────────────────────
+async function sha256(txt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function loadImg(blob) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(blob);
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read image')); };
+    img.src = url;
+  });
+}
+let _heicLib = null;
+function heicToJpeg(file) {
+  _heicLib = _heicLib || new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+    s.onload = () => window.heic2any ? res(window.heic2any) : rej(new Error('heic2any missing'));
+    s.onerror = () => { _heicLib = null; rej(new Error('Could not load HEIC converter')); };
+    document.head.appendChild(s);
+  });
+  return _heicLib.then(h => h({ blob:file, toType:'image/jpeg', quality:0.85 })).then(r => Array.isArray(r) ? r[0] : r);
+}
+async function resizeImg(file, maxPx=600) {
+  let img;
+  try { img = await loadImg(file); }
+  catch(e) {
+    // Most likely an iPhone/Mac HEIC photo, which only Safari can show — convert it to JPEG first
+    toast('Converting photo…', 2500);
+    try { img = await loadImg(await heicToJpeg(file)); }
+    catch(e2) { toast("Couldn't read that photo. Export it as JPEG and try again.", 4000); throw e2; }
+  }
+  const sc = Math.min(1, maxPx / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.72).split(',')[1];
+}
+
+function fmtDate(ts) {
+  if (!ts) return '—';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'});
+}
+
+function fmtDateTime(ts) {
+  if (!ts) return '—';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('en-MY',{day:'numeric',month:'short'}) + ' at ' +
+    d.toLocaleTimeString('en-MY',{hour:'2-digit',minute:'2-digit'});
+}
+
+function toast(msg, dur=2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  setTimeout(() => t.classList.remove('on'), dur);
+}
+
+function checkAdmin(fn) {
+  const sess = localStorage.getItem(LS_SESS);
+  if (sess && parseInt(sess) > Date.now()) { S.isAdmin=true; fn(); return; }
+  S.isAdmin = false; S.pendingFn = fn; S.page = 'pin'; render();
+}
+
+// ─── DOM HELPERS ──────────────────────────────────────
+function el(tag, props={}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(props)) {
+    if (k==='style' && typeof v==='object') Object.assign(e.style,v);
+    else if (k==='class') e.className = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else e.setAttribute(k,v);
+  }
+  kids.forEach(k => { if (k!=null) e.appendChild(typeof k==='string' ? document.createTextNode(k) : k); });
+  return e;
+}
+const div = (p,...k) => el('div',p,...k);
+function btn(cls, html, onclick) {
+  const b = document.createElement('button');
+  b.className='btn '+cls; b.innerHTML=html; b.onclick=onclick; return b;
+}
+function field(label, input) {
+  const w = div({class:'field'});
+  w.appendChild(el('label',{},label)); w.appendChild(input); return w;
+}
+function inp(type, val, ph, oninput) {
+  const i = el('input',{type,placeholder:ph}); i.value=val;
+  i.oninput=e=>oninput(e.target.value); return i;
+}
+function sel(val, opts, onchange) {
+  const s = el('select');
+  opts.forEach(o => { const op=el('option',{value:o},o); if(o===val)op.selected=true; s.appendChild(op); });
+  s.onchange=e=>onchange(e.target.value); return s;
+}
+function hdr(title, backPage, backFn, actionLabel, actionFn) {
+  const h = div({class:'hdr'});
+  if (backPage||backFn) {
+    h.appendChild(el('span',{class:'hdr-back',onclick:()=>{ if(backFn)backFn(); else goBack(); }},'←'));
+  }
+  h.appendChild(el('span',{class:'hdr-title'},title));
+  if (actionLabel) h.appendChild(el('span',{class:'hdr-action',onclick:actionFn},actionLabel));
+  h.appendChild(el('span',{class:'hdr-action',style:{fontSize:'18px',opacity:'.85'},onclick:()=>goWelcome()},'⌂'));
+  return h;
+}
+// ─── PAGES ────────────────────────────────────────────
+
+// SETUP
+function pageSetup() {
+  const wrap = div({class:'setup-wrap'});
+  wrap.appendChild(div({style:{textAlign:'center',marginBottom:'28px'}},
+    div({class:'setup-icon'},'📦'),
+    el('h2',{style:{fontSize:'24px',marginBottom:'6px'}},'WWSC Asset Manager'),
+    el('p',{style:{color:S.db?'#166534':'var(--gray)',fontSize:'14px'}}, S.db ? '✓ Firebase connected' : 'Connect your Firebase project to get started.')
+  ));
+
+  const note = el('p',{style:{fontSize:'14px',color:'var(--gray)',marginBottom:'12px',lineHeight:'1.6'}},
+    'Paste your Firebase web app config (JSON format). Find it in Firebase Console → Project Settings → Your apps.');
+  wrap.appendChild(note);
+
+  const ta = el('textarea',{class:'setup-textarea',placeholder:'{\n  "apiKey": "...",\n  "authDomain": "...",\n  "projectId": "...",\n  "storageBucket": "...",\n  "messagingSenderId": "...",\n  "appId": "..."\n}'});
+  const saved = localStorage.getItem(LS_FB);
+  if (saved) { try { ta.value = JSON.stringify(JSON.parse(saved),null,2); } catch(e){} }
+  const err = el('p',{style:{color:'red',fontSize:'13px',marginTop:'8px',display:'none'}});
+
+  const saveBtn = btn('btn-lift btn-lift-outline','Connect Firebase', async () => {
+    try {
+      let raw = ta.value.trim().replace(/^const\s+\w+\s*=\s*/,'').replace(/;$/,'');
+      const cfg = JSON.parse(raw);
+      if (!cfg.projectId || !cfg.apiKey) throw new Error('Missing projectId or apiKey');
+      if (!fbInit(cfg)) throw new Error('Firebase init failed');
+      localStorage.setItem(LS_FB, JSON.stringify(cfg));
+      await loadAndStart();
+    } catch(e) { err.textContent='⚠ '+e.message; err.style.display='block'; }
+  });
+
+  wrap.appendChild(ta); wrap.appendChild(err);
+  wrap.appendChild(el('div',{style:{marginTop:'12px'}},saveBtn));
+
+
+  return wrap;
+}
+
+// ─── ITEM STATUS ──────────────────────────────────────
+// Items only leave the store room through a camp run. Statuses:
+//   Available · In Camp · Missing (set by an admin in Edit Item)
+//   Overdue = In Camp and the camp run's expected-back date has passed.
+// Kits/boxes and consumables were dropped; these stubs keep old call sites harmless.
+function isBox(item) { return false; }
+function boxContents() { return []; }
+function itemBox() { return null; }
+// Out on a camp run: equipment is In Camp; a consumable sent with a run is In Use until it comes back
+function onRun(item) { return !!item && !!item.campRunId && (item.status==='In Camp' || (item.kind==='Consumable' && item.status==='In Use')); }
+function effectiveLocation(item) {
+  if (onRun(item)) return 'At camp · ' + (item.borrowedBy || item.campRunId || '—');
+  return item.storageLocation || '—';
+}
+function isOverdue(item) {
+  return item.status==='In Camp' && !!item.expectedReturn && Date.now() > tsMs(item.expectedReturn);
+}
+// Two kinds of item. Equipment moves through camp runs (Available / In Camp / Overdue / Missing).
+// Consumables have no count; an admin sets their status by hand.
+const CONS_STATUSES = ['Restocked','In Use','Leftover from last camp','Depleted'];
+const isCons = i => !!i && i.kind==='Consumable';
+function statusOf(item) {
+  if (isCons(item)) return CONS_STATUSES.includes(item.status) ? item.status : 'Restocked';
+  return isOverdue(item) ? 'Overdue' : (item.status || 'Available');
+}
+
+// Dropdown of existing values plus "+ Add new…", which reveals a text box
+function pickOrAdd(value, options, onchange, placeholder) {
+  const wrap = div({});
+  const opts = [...new Set(options.filter(Boolean).map(o=>String(o).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const s = el('select');
+  s.appendChild(el('option',{value:''},'— Select —'));
+  opts.forEach(o => { const op = el('option',{value:o},o); if (o===value) op.selected = true; s.appendChild(op); });
+  s.appendChild(el('option',{value:'__new__'},'+ Add new…'));
+  const t = el('input',{type:'text',placeholder:placeholder||'Type a new one'});
+  t.style.marginTop = '8px';
+  if (value && !opts.includes(value)) { s.value = '__new__'; t.value = value; }
+  else t.style.display = 'none';
+  s.onchange = () => {
+    if (s.value==='__new__') { t.style.display = ''; t.value = ''; onchange(''); t.focus(); }
+    else { t.style.display = 'none'; onchange(s.value); }
+  };
+  t.oninput = e => onchange(e.target.value);
+  wrap.appendChild(s); wrap.appendChild(t);
+  return wrap;
+}
+const allCategories = () => S.items.map(i=>i.category);
+const allOwners = () => S.items.map(i=>i.belongsTo);
+const allLocations = () => [...RET_LOCS, ...S.items.map(i=>i.storageLocation)];
+
+function badge(item) {
+  const st = statusOf(item);
+  const cls = { 'Overdue':'b-overdue', 'Available':'b-avail', 'In Camp':'b-borrow', 'Missing':'b-missing',
+    'Restocked':'b-avail', 'In Use':'b-borrow', 'Leftover from last camp':'b-leftover', 'Depleted':'b-cancelled' }[st] || 'b-missing';
+  return el('span',{class:'badge '+cls}, st);
+}
+
+// ─── PAGES ────────────────────────────────────────────
+// HOME (Inventory Management dashboard)
+function pageHome() {
+  const pg = div({});
+  const h = div({class:'hdr'});
+  h.appendChild(el('span',{class:'hdr-back',onclick:()=>goWelcome()},'←'));
+  h.appendChild(el('span',{class:'hdr-title'},'Inventory Management'));
+  h.appendChild(el('span',{class:'hdr-action',style:{fontSize:'18px',opacity:'.85'},onclick:()=>goWelcome()},'⌂'));
+  h.appendChild(el('span',{class:'hdr-action',onclick:()=>checkAdmin(()=>{S.tuckForm=null;go('settings');})}, '⚙'));
+  pg.appendChild(h);
+
+  const body = div({class:'page'});
+  body.appendChild(el('h2',{style:{fontSize:'26px',fontWeight:'800',marginBottom:'16px'}},'Dashboard'));
+  const count = st => S.items.filter(i => statusOf(i)===st).length;
+  const equip = S.items.filter(i => !isCons(i)), cons = S.items.filter(isCons);
+  const inCamp = equip.filter(i => i.status==='In Camp').length, overdue = count('Overdue'), missing = count('Missing');
+  // Tap a number to see those items
+  const statRow = (title, cells) => {
+    body.appendChild(el('div',{style:{fontSize:'11px',fontWeight:'700',color:'var(--gray)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:'6px'}},title));
+    const sb = div({class:'stat-box'});
+    cells.forEach(([n,lbl,cls,f,kind]) => {
+      const s = div({class:'stat stat-link',onclick:()=>{ S.filter='All'; S.ownerFilter='All'; S.search=''; S.statusFilter=f; S.kindFilter=kind; S.viewMode='bento'; go('list'); }});
+      s.appendChild(el('div',{class:'stat-n '+cls},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s);
+    });
+    body.appendChild(sb);
+  };
+  statRow('Equipment', [[equip.length,'Total','','All','Equipment'],[count('Available'),'Available','','Available','Equipment'],[inCamp,'In Camp',inCamp?'amber':'','In Camp','Equipment'],[overdue,'Overdue',overdue?'red':'','Overdue','Equipment'],[missing,'Missing',missing?'red':'','Missing','Equipment']]);
+  statRow('Consumables', [[cons.length,'Total','','All','Consumable'],[count('Restocked'),'Restocked','','Restocked','Consumable'],[count('In Use'),'In Use','','In Use','Consumable'],[count('Leftover from last camp'),'Leftover','','Leftover from last camp','Consumable'],[count('Depleted'),'Depleted',count('Depleted')?'red':'','Depleted','Consumable']]);
+  if (overdue) body.appendChild(div({class:'alert al-red'},`${overdue} item${overdue>1?'s are':' is'} past the camp run's expected-back date.`));
+
+  const row = div({class:'action-row'});
+  const mk = (label, fn) => el('button',{class:'btn-lift btn-lift-outline',onclick:fn},label);
+  row.appendChild(mk('View All Items',()=>{ S.filter='All'; S.statusFilter='All'; S.ownerFilter='All'; S.kindFilter='All'; S.search=''; S.viewMode='bento'; go('list'); }));
+  row.appendChild(mk('Log New Item',()=>checkAdmin(()=>startAdd())));
+  row.appendChild(mk('Camp Runs',()=>checkAdmin(async()=>{ try { await loadRuns(); } catch(e) { console.error(e); toast('Could not load camp runs.'); } go('runs'); })));
+  body.appendChild(row);
+
+  if (S.items.length) {
+    body.appendChild(el('h3',{style:{fontSize:'16px',fontWeight:'700',marginBottom:'14px',color:'var(--gray)'}},'All Items'));
+    const bento = div({class:'bento-grid'});
+    S.items.forEach(item => bento.appendChild(itemCard(item)));
+    body.appendChild(bento);
+  }
+  pg.appendChild(body); return pg;
+}
+
+function itemCard(item) {
+  const card = div({class:'card',style:{marginBottom:'0'},onclick:navToItem(item)});
+  if (item.photoUrl) card.appendChild(el('img',{class:'card-photo',src:item.photoUrl,alt:item.name,loading:'lazy'}));
+  else card.appendChild(div({class:'bento-photo-ph',style:{height:'150px',borderRadius:'6px',marginBottom:'10px'}},'📦'));
+  card.appendChild(el('div',{class:'card-id'},item.id));
+  card.appendChild(el('div',{class:'card-name'},item.name||'—'));
+  const meta = div({class:'card-meta'});
+  meta.appendChild(el('span',{style:{fontSize:'12px',color:'var(--gray)'}},[item.category,item.belongsTo].filter(Boolean).join(' · ')));
+  meta.appendChild(badge(item));
+  card.appendChild(meta);
+  return card;
+}
+
+// LIST
+function pageList() {
+  const pg = div({});
+  const h = div({class:'hdr'});
+  h.appendChild(el('span',{class:'hdr-back',onclick:()=>go('home')},'←'));
+  h.appendChild(el('span',{class:'hdr-title'},'All Items'));
+  h.appendChild(el('span',{id:'view-toggle-btn',class:'hdr-action',style:{fontSize:'18px',opacity:'.85',marginRight:'4px'},
+    onclick:()=>{ S.viewMode = S.viewMode==='bento'?'sheet':'bento'; updateList(); }}, S.viewMode==='bento'?'☰':'⊞'));
+  h.appendChild(el('span',{class:'hdr-action',style:{fontSize:'18px',opacity:'.85'},onclick:()=>goWelcome()},'⌂'));
+  pg.appendChild(h);
+  const body = div({class:'page'});
+
+  const si = el('input',{type:'text',placeholder:'Search items...',style:{width:'100%',padding:'10px 14px',border:'1.5px solid var(--border)',borderRadius:'8px',fontFamily:'inherit',fontSize:'15px',marginBottom:'14px',outline:'none'}});
+  si.value = S.search; si.oninput = e => { S.search = e.target.value; updateList(); };
+  body.appendChild(si);
+
+  const flbl = txt => el('div',{style:{fontSize:'11px',fontWeight:'700',color:'var(--gray)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:'6px'}},txt);
+  const pillRow = (label, id, values, key) => {
+    body.appendChild(flbl(label));
+    const p = div({class:'pills',id});
+    values.forEach(v => p.appendChild(el('span',{class:'pill'+(S[key]===v?' active':''),onclick:()=>{ S[key]=v; rebuildPills(); updateList(); }},v)));
+    body.appendChild(p);
+  };
+  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  if (!S.ownerFilter) S.ownerFilter = 'All';
+  if (!S.kindFilter) S.kindFilter = 'All';
+  pillRow('Type','kind-pills',['All','Equipment','Consumable'],'kindFilter');
+  pillRow('Status','st-pills',['All','Available','In Camp','Overdue','Missing',...CONS_STATUSES],'statusFilter');
+  pillRow('Belongs To','own-pills',['All',...uniq(allOwners())],'ownerFilter');
+  pillRow('Category','cat-pills',['All',...uniq(allCategories())],'filter');
+
+  body.appendChild(div({id:'list-container',class:'bento-grid'}));
+  pg.appendChild(body); return pg;
+}
+
+function rebuildPills() {
+  [['#cat-pills','filter'],['#st-pills','statusFilter'],['#own-pills','ownerFilter'],['#kind-pills','kindFilter']].forEach(([sel,key]) =>
+    document.querySelectorAll(sel+' .pill').forEach(p => p.classList.toggle('active', p.textContent===S[key])));
+}
+
+function filteredItems() {
+  const q = (S.search||'').toLowerCase();
+  return S.items.filter(item =>
+    (S.filter==='All' || item.category===S.filter) &&
+    (!S.kindFilter || S.kindFilter==='All' || (S.kindFilter==='Consumable')===isCons(item)) &&
+    (!S.ownerFilter || S.ownerFilter==='All' || item.belongsTo===S.ownerFilter) &&
+    (S.statusFilter==='All' || statusOf(item)===S.statusFilter || (S.statusFilter==='In Camp' && item.status==='In Camp')) &&
+    (!q || [item.name,item.id,item.storageLocation,item.category,item.belongsTo,item.borrowedBy].some(v => v && v.toLowerCase().includes(q))));
+}
+
+function sortedItems(items) {
+  return [...items].sort((a,b) => {
+    const va = S.sortField==='status' ? statusOf(a) : (a[S.sortField]||''), vb = S.sortField==='status' ? statusOf(b) : (b[S.sortField]||'');
+    const cmp = String(va).localeCompare(String(vb), undefined, {numeric:true});
+    return S.sortDir==='asc' ? cmp : -cmp;
+  });
+}
+
+function navToItem(item) {
+  return () => { S.currentItem = item; S.currentLogs = []; S.commentForm = null; S.logsFor = null; go('detail'); };
+}
+
+function updateList() {
+  const c = document.getElementById('list-container');
+  if (!c) return;
+  c.innerHTML = '';
+  c.classList.toggle('bento-grid', S.viewMode==='bento');
+  c.style.display = S.viewMode==='bento' ? '' : 'block';
+  const tb = document.getElementById('view-toggle-btn'); if (tb) tb.textContent = S.viewMode==='bento'?'☰':'⊞';
+  const items = sortedItems(filteredItems());
+  if (!items.length) { c.classList.remove('bento-grid'); c.style.display='block'; c.appendChild(el('p',{style:{color:'var(--gray)',textAlign:'center',padding:'30px 0'}},'No items found.')); return; }
+  if (S.viewMode==='sheet') {
+    const cols = [{key:'id',label:'Code'},{key:'name',label:'Name'},{key:'category',label:'Category'},{key:'belongsTo',label:'Belongs To'},{key:'storageLocation',label:'Location'},{key:'status',label:'Status'}];
+    const wrap = div({class:'sheet-wrap'}), table = el('table',{class:'sheet-table'}), thead = el('thead'), hrow = el('tr');
+    cols.forEach(col => {
+      const arrow = S.sortField===col.key ? (S.sortDir==='asc'?' ↑':' ↓') : '';
+      hrow.appendChild(el('th',{onclick:()=>{ if (S.sortField===col.key) S.sortDir = S.sortDir==='asc'?'desc':'asc'; else { S.sortField=col.key; S.sortDir='asc'; } updateList(); }}, col.label+arrow));
+    });
+    thead.appendChild(hrow); table.appendChild(thead);
+    const tbody = el('tbody');
+    items.forEach(item => {
+      const row = el('tr',{onclick:navToItem(item)});
+      const td = (content, extra={}) => { const t = el('td',{style:extra}); if (typeof content==='string') t.textContent = content||'—'; else t.appendChild(content); row.appendChild(t); };
+      td(item.id,{fontWeight:'700',color:'var(--navy)',fontSize:'12px',letterSpacing:'.4px'});
+      td(item.name||'—',{fontWeight:'600'});
+      td(item.category||'—'); td(item.belongsTo||'—'); td(effectiveLocation(item)); td(badge(item));
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody); wrap.appendChild(table); c.appendChild(wrap);
+  } else items.forEach(item => c.appendChild(itemCard(item)));
+}
+
+// DETAIL
+function pageDetail() {
+  const item = S.currentItem;
+  if (!item) { S.page='home'; return pageHome(); }
+  const pg = div({});
+  pg.appendChild(hdr(item.id, null, ()=>goBack(), 'Edit', ()=>checkAdmin(()=>{ S.editForm=null; S.photoDraft=null; S.confirmDel=false; go('edit'); })));
+  const photos = item.photoUrl ? [item.photoUrl] : orderedPhotos(item);
+  if (photos.length) pg.appendChild(photoCarousel(photos, { imgClass:'detail-photo', alt:item.name, record:item, eager:true }));
+  else pg.appendChild(div({class:'detail-photo-ph'},'📦'));
+  const body = div({class:'detail-body',style:{padding:'22px 28px'}});
+  body.appendChild(el('h2',{style:{fontSize:'24px',fontWeight:'800',marginBottom:'14px'}},item.name||'—'));
+  if (isOverdue(item)) body.appendChild(div({class:'alert al-red'},`Overdue — ${item.borrowedBy||'the camp run'} was due back ${fmtDate(item.expectedReturn)}.`));
+
+  const lbl = t => el('div',{style:{fontSize:'11px',fontWeight:'700',color:'var(--gray)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:'4px'}},t);
+  const cell = (label, content) => { const c = div({style:{padding:'14px 16px',background:'var(--light)',borderRadius:'8px'}}); c.appendChild(lbl(label)); c.appendChild(typeof content==='string' ? el('div',{style:{fontSize:'15px',fontWeight:'700'}},content) : content); return c; };
+  const g1 = div({class:'detail-grid'});
+  g1.appendChild(cell('Code',item.id)); g1.appendChild(cell('Category',item.category||'—')); g1.appendChild(cell('Belongs To',item.belongsTo||'—'));
+  const g2 = g1; g1.classList.add('last');
+  g2.appendChild(cell('Status',badge(item))); g2.appendChild(cell('Home Location',item.storageLocation||'—'));
+  if (isCons(item) && !onRun(item)) g2.appendChild(cell('Type','Consumable'));
+  else g2.appendChild(cell(onRun(item)?'Camp Run':'Right Now', onRun(item) ? `${item.borrowedBy||'—'}${item.expectedReturn?' · back by '+fmtDate(item.expectedReturn):''}` : effectiveLocation(item)));
+  body.appendChild(g1); body.appendChild(g2);
+  if (item.notes) {
+    const nc = div({style:{padding:'14px 16px',background:'var(--light)',borderRadius:'8px',marginBottom:'20px'}});
+    nc.appendChild(lbl('Notes'));
+    nc.appendChild(el('div',{style:{fontSize:'15px',lineHeight:'1.5',whiteSpace:'pre-wrap'}},item.notes));
+    body.appendChild(nc);
+  }
+
+  // Comments
+  body.appendChild(div({class:'divider'}));
+  const comments = (item.comments||[]).slice().sort((a,b) => tsMs(b.at)-tsMs(a.at));
+  body.appendChild(el('div',{class:'section-title'},`Comments (${comments.length})`));
+  const cf = S.commentForm || (S.commentForm = { by: (()=>{ try { return localStorage.getItem('wwsc-comment-name')||''; } catch(e) { return ''; } })(), text:'' });
+  const nameIn = el('input',{type:'text',placeholder:'Your name'}); nameIn.value = cf.by; nameIn.oninput = e => cf.by = e.target.value;
+  const textIn = el('textarea',{placeholder:'e.g. One paddle has a cracked blade'}); textIn.value = cf.text; textIn.oninput = e => cf.text = e.target.value;
+  body.appendChild(field('Name', nameIn));
+  body.appendChild(field('Comment', textIn));
+  body.appendChild(el('button',{class:'btn btn-lift btn-lift-outline',style:{marginBottom:'14px'},onclick:()=>doAddComment()},'Add Comment'));
+  if (!comments.length) body.appendChild(el('p',{style:{color:'var(--gray)',fontSize:'14px'}},'No comments yet.'));
+  comments.forEach(c => {
+    const box = div({class:'comment'});
+    box.appendChild(div({class:'comment-meta'},`${c.by||'Someone'} · ${fmtDateTime(c.at)}`));
+    box.appendChild(div({class:'comment-text'},c.text));
+    body.appendChild(box);
+  });
+
+  {
+    body.appendChild(div({class:'divider'}));
+    body.appendChild(el('div',{class:'section-title'},'Camp Run History'));
+    const logsEl = div({id:'detail-logs'});
+    logsEl.appendChild(el('p',{style:{color:'var(--gray)',fontSize:'14px'}},'Loading...'));
+    body.appendChild(logsEl);
+    if (S.logsFor !== item.id) setTimeout(() => ensureLogs(item.id));
+  }
+  pg.appendChild(body); return pg;
+}
+
+async function doAddComment() {
+  const cf = S.commentForm, item = S.currentItem;
+  if (!(cf.text||'').trim()) { toast('Type a comment first.'); return; }
+  if (!(cf.by||'').trim()) { toast('Add your name.'); return; }
+  try { localStorage.setItem('wwsc-comment-name', cf.by.trim()); } catch(e) {}
+  const cur = S.items.find(i => i.id===item.id) || item;
+  const comments = [...(cur.comments||[]), { by:cf.by.trim(), text:cf.text.trim(), at:firebase.firestore.Timestamp.now() }];
+  try {
+    await writeItem(item.id, { comments });
+    patchLocal(item.id, { comments }); item.comments = comments;
+    cf.text = ''; rerenderKeepScroll(); toast('Comment added.');
+  } catch(e) { console.error(e); toast('Error saving comment.'); }
+}
+
+// Load an item's camp run history once per visit; on any error show "No history" instead of hanging on Loading...
+async function ensureLogs(id) {
+  if (S.logsLoading === id) return;
+  S.logsLoading = id;
+  let logs = [];
+  try { logs = await loadLogs(id); } catch(e) { console.error('Could not load history', e); }
+  S.logsLoading = null;
+  if (!S.currentItem || S.currentItem.id !== id) return;
+  S.currentLogs = logs; S.logsFor = id;
+  if (S.page === 'detail') renderLogs();
+}
+
+function renderLogs() {
+  const box = document.getElementById('detail-logs');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!S.currentLogs.length) { box.appendChild(el('p',{style:{color:'var(--gray)',fontSize:'14px'}},'No history')); return; }
+  S.currentLogs.forEach(log => {
+    const card = div({class:'hist-card'});
+    const top = div({class:'order-top'});
+    top.appendChild(el('span',{style:{fontWeight:'800',fontSize:'15px'}},log.borrowedBy||'Camp run'));
+    const overdue = !log.actualReturn && !log.missing && log.expectedReturn && Date.now() > tsMs(log.expectedReturn);
+    const [cls, lbl] = log.missing ? ['b-missing','Missing'] : log.usedUp ? ['b-cancelled','Used up'] : log.actualReturn ? ['b-avail','Back'] : overdue ? ['b-overdue','Overdue'] : ['b-borrow','At camp'];
+    top.appendChild(el('span',{class:'badge '+cls},lbl));
+    card.appendChild(top);
+    const lead = log.lead || ((log.reason||'').match(/in charge: (.+)$/)||[])[1] || '';
+    const rowEl = (label, value) => { const r = div({class:'hist-row'}); r.appendChild(el('span',{class:'hist-lbl'},label)); r.appendChild(el('span',{},value)); return r; };
+    card.appendChild(rowEl('Given out', fmtDateTime(log.borrowDate)));
+    if (lead || log.contact) card.appendChild(rowEl('In charge', [lead, log.contact].filter(Boolean).join(' · ')));
+    if (log.transportTo) card.appendChild(rowEl('To camp', transportLabel(log.transportTo)));
+    if (log.transportBack) card.appendChild(rowEl('Back by', transportLabel(log.transportBack)));
+    if (log.expectedReturn) card.appendChild(rowEl('Due back', fmtDate(log.expectedReturn)));
+    if (log.actualReturn) card.appendChild(rowEl(log.usedUp ? 'Used up' : 'Returned', fmtDateTime(log.actualReturn)));
+    if (log.actualReturn && log.returnLocation) card.appendChild(rowEl('Put back at', log.returnLocation));
+    if (log.returnPhotoUrl) {
+      const im = el('img',{class:'hist-photo',src:log.returnPhotoUrl,alt:'Photo where it was put back',loading:'lazy'});
+      im.onclick = () => showPhoto(log.returnPhotoUrl);
+      card.appendChild(im);
+      card.appendChild(el('div',{style:{fontSize:'11px',color:'var(--gray)',marginTop:'4px'}},'Tap the photo to enlarge'));
+    }
+    box.appendChild(card);
+  });
+}
+
+function showPhoto(src) { openViewer([src], 0); }
+
+// ADD ITEM (photo first, then details)
+// PHOTOS — several per item / menu item.
+// Full-size photos live in their own record, photos/{id} = { list:[...], star }, and only load when someone opens
+// that item (or touches that menu card). The item/menu record keeps just a small thumbnail (photoUrl) + photoCount,
+// so the live inventory stays tiny. Older records that still carry photos[] inline keep working.
+const MAX_PHOTOS = 6, PHOTO_BUDGET = 800000;   // keeps the photos record well under Firestore's 1MB limit
+const THUMB_PX = { items: 320, menu: 480 };
+const itemPhotos = x => (x && x.photos && x.photos.length) ? x.photos.slice() : (x && x.photoUrl ? [x.photoUrl] : []);
+const photoCountOf = x => x ? (x.photoCount != null ? x.photoCount : itemPhotos(x).length) : 0;
+// Thumbnail first, then the rest in the order they were added
+const orderedPhotos = x => { const l = itemPhotos(x), s = x && x.photoUrl, i = s ? l.indexOf(s) : -1; if (i > 0) { l.splice(i, 1); l.unshift(s); } return l; };
+const orderDraft = d => { const l = d.list.slice(); if (d.star > 0 && d.star < l.length) { const [s] = l.splice(d.star, 1); l.unshift(s); } return l; };
+S.photoCache = S.photoCache || {};
+async function fetchPhotos(x) {
+  if (!x || !x.id) return null;
+  if (S.photoCache[x.id]) return S.photoCache[x.id];
+  if (x.photos && x.photos.length) return { list: x.photos.slice(), star: Math.max(0, x.photos.indexOf(x.photoUrl)) };   // not moved yet
+  if (!photoCountOf(x)) return { list: [], star: 0 };
+  try {
+    const d = await S.db.collection('photos').doc(x.id).get();
+    if (d.exists) { const v = d.data(); return S.photoCache[x.id] = { list: v.list || [], star: v.star || 0 }; }
+  } catch(e) { console.warn('photos', e); }
+  return { list: x.photoUrl ? [x.photoUrl] : [], star: 0 };
+}
+function thumbFrom(src, maxPx) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      const sc = Math.min(1, maxPx / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width*sc)); c.height = Math.max(1, Math.round(im.height*sc));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.72));
+    };
+    im.onerror = () => rej(new Error('thumb'));
+    im.src = src;
+  });
+}
+// Turn a draft into: the small fields for the item/menu record + the full photos record
+async function photoSave(coll, id, d, hadInline) {
+  d = d || { list:[], star:0 };
+  const star = Math.min(d.star||0, Math.max(0, d.list.length-1));
+  const thumb = d.list.length ? await thumbFrom(d.list[star], THUMB_PX[coll]||320) : null;
+  const rec = { photoUrl: thumb, photoCount: d.list.length };
+  if (hadInline) rec.photos = firebase.firestore.FieldValue.delete();
+  const full = { list: d.list.slice(), star };
+  if (full.list.length) await S.db.collection('photos').doc(id).set(full);
+  else { try { await S.db.collection('photos').doc(id).delete(); } catch(e) {} }
+  S.photoCache[id] = full;
+  return rec;
+}
+function draftFrom(x) {
+  // Starts empty and fills in once the full photos arrive (one read)
+  const d = { list: [], star: 0, loading: photoCountOf(x) > 0 };
+  if (d.loading) fetchPhotos(x).then(p => { if (p) { d.list = p.list.slice(); d.star = p.star; } d.loading = false; rerenderKeepScroll(); });
+  return d;
+}
+async function addDraftPhotos(d, files, maxPx) {
+  const imgs = [...(files||[])].filter(isImageFile);
+  for (const f of imgs) {
+    if (d.list.length >= MAX_PHOTOS) { toast(`Up to ${MAX_PHOTOS} photos each.`); break; }
+    let url;
+    try { url = 'data:image/jpeg;base64,' + await resizeImg(f, maxPx); } catch(e) { console.warn('photo', e); continue; }
+    if (d.list.reduce((n,p) => n + p.length, 0) + url.length > PHOTO_BUDGET) { toast('No room for more photos on this one.'); break; }
+    d.list.push(url);
+  }
+  if (d.star >= d.list.length) d.star = 0;
+}
+function setupPhotoInput(inputId, getDraft, maxPx, after) {
+  const inp = document.getElementById(inputId);
+  inp.multiple = true;
+  inp.onchange = async e => { const files = [...(e.target.files||[])]; inp.value=''; if (!files.length) return; await addDraftPhotos(getDraft(), files, maxPx); after && after(); render(); };
+  return inp;
+}
+function photoGallery(d, inp) {
+  if (d.loading) return el('p',{class:'gallery-hint'},'Loading photos…');
+  const wrap = div({class:'gallery'});
+  d.list.forEach((src, i) => {
+    const t = div({class:'gallery-tile'+(i===d.star?' starred':'')});
+    t.appendChild(el('img',{src,alt:'Photo '+(i+1),onclick:()=>openViewer(d.list, i)}));
+    t.appendChild(el('button',{class:'g-star',title:i===d.star?'This is the thumbnail':'Make this the thumbnail',onclick:()=>{ d.star=i; render(); }},i===d.star?'★':'☆'));
+    t.appendChild(el('button',{class:'g-del',title:'Remove photo',onclick:()=>{ d.list.splice(i,1); if (i<d.star) d.star--; if (d.star>=d.list.length) d.star=0; render(); }},'×'));
+    if (i===d.star) t.appendChild(div({class:'g-tag'},'Thumbnail'));
+    wrap.appendChild(t);
+  });
+  if (d.list.length < MAX_PHOTOS) {
+    const add = div({class:'gallery-tile gallery-add',onclick:()=>inp.click()});
+    add.appendChild(el('span',{style:{fontSize:'26px'}},'📷'));
+    add.appendChild(el('span',{},d.list.length ? 'Add photo' : (canHover() ? 'Add photos — drag or paste (⌘V)' : 'Add photos')));
+    wrap.appendChild(add);
+  }
+  const box = div({});
+  box.appendChild(wrap);
+  if (d.list.length > 1) box.appendChild(el('p',{class:'gallery-hint'},'Tap ☆ to choose which photo is the thumbnail.'));
+  return box;
+}
+const setupCam = after => setupPhotoInput('cam-input', () => S.photoDraft, 600, after);
+
+// Swipeable photo strip: swipe on phones, ‹ › on hover, dots underneath. Tap a photo to open the full-screen viewer.
+// Pass opts.record to show the record's thumbnail straight away and fetch the full photos only when needed
+// (immediately with opts.eager, otherwise on first touch / hover / tap).
+function photoCarousel(photos, opts={}) {
+  const rec = opts.record;
+  let cur = photos.slice();
+  const count = rec ? Math.max(photoCountOf(rec), cur.length) : cur.length;
+  const wrap = div({class:'carousel'});
+  const track = div({class:'carousel-track'});
+  const mkImg = (src, i) => {
+    const im = el('img',{class:opts.imgClass||'',src,alt:opts.alt||'',draggable:'false'});
+    if (i) im.loading = 'lazy';
+    if (opts.open!==false) { im.style.cursor = 'zoom-in'; im.onclick = async e => { e.stopPropagation(); await ensure(); openViewer(cur, i); }; }
+    return im;
+  };
+  cur.forEach((src, i) => track.appendChild(mkImg(src, i)));
+  wrap.appendChild(track);
+  let loaded = !rec, loading = null;
+  const ensure = () => {
+    if (loaded) return Promise.resolve();
+    if (!loading) loading = fetchPhotos(rec).then(p => {
+      loaded = true;
+      if (!p || !p.list.length) return;
+      const full = orderDraft(p);
+      full.forEach((src, i) => { const ex = track.children[i]; if (ex) ex.src = src; else track.appendChild(mkImg(src, i)); });
+      cur = full;
+    });
+    return loading;
+  };
+  if (rec && !loaded) {
+    if (opts.eager) ensure();
+    else { track.addEventListener('touchstart', () => ensure(), { passive:true, once:true }); wrap.addEventListener('pointerenter', () => ensure(), { once:true }); }
+  }
+  if (count > 1) {
+    const dots = div({class:'carousel-dots'});
+    for (let i = 0; i < count; i++) dots.appendChild(el('span',{class:i?'':'on'}));
+    track.addEventListener('scroll', () => {
+      const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      [...dots.children].forEach((d, j) => d.classList.toggle('on', j===i));
+    }, { passive:true });
+    const step = d => async e => { e.stopPropagation(); await ensure(); track.scrollBy({ left: d*track.clientWidth, behavior:'smooth' }); };
+    wrap.appendChild(el('button',{class:'car-btn car-prev','aria-label':'Previous photo',onclick:step(-1)},'‹'));
+    wrap.appendChild(el('button',{class:'car-btn car-next','aria-label':'Next photo',onclick:step(1)},'›'));
+    wrap.appendChild(dots);
+  }
+  return wrap;
+}
+
+// Full-screen viewer: swipe or ← → between photos, Esc or × to close
+function openViewer(photos, start=0) {
+  photos = (photos||[]).filter(Boolean); if (!photos.length) return;
+  const ov = div({class:'viewer'});
+  const track = div({class:'viewer-track'});
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  photos.forEach(src => {
+    const slide = div({class:'viewer-slide'});
+    slide.appendChild(el('img',{src,alt:'',draggable:'false'}));
+    slide.onclick = e => { if (e.target===slide) close(); };
+    track.appendChild(slide);
+  });
+  ov.appendChild(track);
+  const count = div({class:'viewer-count'});
+  const step = d => track.scrollBy({ left: d*track.clientWidth, behavior:'smooth' });
+  const upd = () => { count.textContent = `${Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) + 1} / ${photos.length}`; };
+  if (photos.length > 1) {
+    ov.appendChild(count);
+    ov.appendChild(el('button',{class:'car-btn car-prev viewer-nav','aria-label':'Previous photo',onclick:()=>step(-1)},'‹'));
+    ov.appendChild(el('button',{class:'car-btn car-next viewer-nav','aria-label':'Next photo',onclick:()=>step(1)},'›'));
+    track.addEventListener('scroll', upd, { passive:true });
+  }
+  ov.appendChild(el('button',{class:'viewer-close','aria-label':'Close',onclick:close},'×'));
+  const onKey = e => { if (e.key==='Escape') close(); else if (e.key==='ArrowRight') step(1); else if (e.key==='ArrowLeft') step(-1); };
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(ov);
+  track.scrollLeft = start * track.clientWidth; upd();
+}
+
+function startAdd() {
+  S.addStep = 'capture'; S.photoDraft = { list:[], star:0 }; S.savedId = '';
+  S.addForm = { name:'', kind:'Equipment', status:'Restocked', category:'', belongsTo:'', storageLocation:'', notes:'' };
+  go('add');
+}
+
+function pageAdd() {
+  const pg = div({});
+  pg.appendChild(hdr('Log New Item', null, ()=>goWelcome()));
+  const body = div({class:'page page-narrow'});
+  if (!S.photoDraft) S.photoDraft = { list:[], star:0 };
+  const cam = setupCam(() => { S.addStep = 'confirm'; });
+
+  if (S.addStep==='capture') {
+    const ph = div({class:'photo-drop',onclick:()=>cam.click()});
+    ph.appendChild(el('span',{class:'photo-drop-icon'},'📷'));
+    ph.appendChild(el('span',{class:'photo-drop-label'}, canHover() ? 'Click to choose photos, drag them here, or paste with ⌘V' : 'Tap to take a photo'));
+    body.appendChild(ph);
+    body.appendChild(el('button',{style:{background:'none',border:'none',color:'var(--gray)',fontSize:'13px',textDecoration:'underline',cursor:'pointer',fontFamily:'inherit',display:'block',margin:'6px auto 0'},
+      onclick:()=>{ S.addStep='confirm'; render(); }},'Continue without a photo'));
+  } else if (S.addStep==='confirm') {
+    const f = S.addForm;
+    body.appendChild(field('Photos', photoGallery(S.photoDraft, cam)));
+    body.appendChild(field('Item Name', inp('text', f.name, '', v=>f.name=v)));
+    body.appendChild(field('Type', sel(f.kind||'Equipment', ['Equipment','Consumable'], v=>{ f.kind=v; render(); })));
+    if (f.kind==='Consumable') body.appendChild(field('Status', sel(f.status||'Restocked', CONS_STATUSES, v=>f.status=v)));
+    body.appendChild(field('Belongs To', pickOrAdd(f.belongsTo, allOwners(), v=>f.belongsTo=v, 'e.g. Activities, Tuck Shop, Worship')));
+    body.appendChild(field('Category (optional)', pickOrAdd(f.category, allCategories(), v=>f.category=v, 'e.g. Water Sports, Sound, Decor')));
+    body.appendChild(field('Home Location', pickOrAdd(f.storageLocation, allLocations(), v=>f.storageLocation=v, 'e.g. Store Room – Shelf A')));
+    const ta = el('textarea'); ta.value = f.notes; ta.oninput = e => f.notes = e.target.value;
+    body.appendChild(field('Notes (optional)', ta));
+    if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'}),el('p',{},'Saving...')));
+    else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doSaveItem()},'Save Item'));
+  } else {
+    const w = div({class:'success-wrap'});
+    w.appendChild(el('div',{class:'success-icon'},'✅'));
+    w.appendChild(el('h2',{style:{marginBottom:'8px'}},'Item saved!'));
+    w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'28px'}},`Logged as ${S.savedId}`));
+    const keep = { kind:S.addForm.kind, status:S.addForm.status, belongsTo:S.addForm.belongsTo, category:S.addForm.category, storageLocation:S.addForm.storageLocation };
+    const b1 = div({style:{display:'flex',justifyContent:'center',marginBottom:'10px'}});
+    b1.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'240px'},onclick:()=>{ S.addStep='capture'; S.photoDraft={ list:[], star:0 }; S.addForm={ name:'', notes:'', ...keep }; render(); }},'Log Another Item'));
+    w.appendChild(b1);
+    w.appendChild(el('p',{style:{fontSize:'12px',color:'var(--gray)',marginBottom:'16px'}},'Type, Belongs To, Category and Location carry over to the next item.'));
+    const b2 = div({style:{display:'flex',justifyContent:'center'}});
+    b2.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'240px'},onclick:()=>{ S.filter='All'; S.statusFilter='All'; S.ownerFilter='All'; S.search=''; go('list'); }},'View All Items'));
+    w.appendChild(b2);
+    body.appendChild(w);
+  }
+  pg.appendChild(body); return pg;
+}
+
+async function doSaveItem() {
+  const f = S.addForm;
+  if (!f.name.trim()) { toast('Please enter an item name.'); return; }
+  if (!(f.belongsTo||'').trim()) { toast('Who does it belong to?'); return; }
+  if (!(f.storageLocation||'').trim()) { toast('Pick a home location.'); return; }
+  S.loading = true; render();
+  try {
+    if (S.photoDraft && S.photoDraft.loading) { toast('Photos are still loading.'); S.loading = false; render(); return; }
+    const id = await nextId('items');
+    const ph = await photoSave('items', id, S.photoDraft, false);
+    await writeItem(id, {
+      id, name:f.name.trim(), category:(f.category||'').trim(), belongsTo:f.belongsTo.trim(),
+      storageLocation:(f.storageLocation||'').trim(), notes:(f.notes||'').trim(),
+      kind: f.kind==='Consumable' ? 'Consumable' : 'Equipment', status: f.kind==='Consumable' ? (f.status||'Restocked') : 'Available',
+      ...ph,
+      dateAdded: firebase.firestore.Timestamp.now(),
+      campRunId:null, borrowedBy:null, borrowDate:null, expectedReturn:null, activeLogId:null
+    });
+    S.savedId = id; S.addStep = 'success';
+  } catch(e) { console.error(e); toast('Error saving. Try again.'); }
+  S.loading = false; render();
+}
+
+// EDIT (admin)
+function pageEdit() {
+  const item = S.currentItem;
+  if (!item) { S.page='home'; return pageHome(); }
+  if (!S.editForm) S.editForm = { name:item.name||'', category:item.category||'', belongsTo:item.belongsTo||'', storageLocation:item.storageLocation||'', notes:item.notes||'', status:statusOf(item)==='Overdue'?'In Camp':statusOf(item), kind:isCons(item)?'Consumable':'Equipment' };
+  const f = S.editForm;
+  const pg = div({});
+  if (!S.photoDraft) S.photoDraft = draftFrom(item);
+  pg.appendChild(hdr('Edit Item', null, ()=>{ S.editForm=null; S.photoDraft=null; S.confirmDel=false; S.page='detail'; render(); renderLogs(); }));
+  const body = div({class:'page page-narrow'});
+
+  const cam = setupCam();
+  body.appendChild(field('Photos', photoGallery(S.photoDraft, cam)));
+
+  body.appendChild(field('Item Name', inp('text', f.name, '', v=>f.name=v)));
+  if (onRun(item)) body.appendChild(field('Type', el('div',{style:{fontSize:'14px',color:'var(--gray)',padding:'4px 0'}},`${isCons(item)?'Consumable':'Equipment'} (can't change type while it's at camp)`)));
+  else body.appendChild(field('Type', sel(f.kind, ['Equipment','Consumable'], v=>{ f.kind=v; f.status = v==='Consumable' ? 'Restocked' : 'Available'; render(); })));
+  const opts = f.kind==='Consumable' ? CONS_STATUSES : item.status==='In Camp' ? ['In Camp','Available','Missing'] : ['Available','Missing'];
+  body.appendChild(field('Status', sel(f.status, opts, v=>{ f.status=v; render(); })));
+  body.appendChild(field('Belongs To', pickOrAdd(f.belongsTo, allOwners(), v=>f.belongsTo=v)));
+  body.appendChild(field('Category (optional)', pickOrAdd(f.category, allCategories(), v=>f.category=v)));
+  body.appendChild(field('Home Location', pickOrAdd(f.storageLocation, allLocations(), v=>f.storageLocation=v)));
+  const ta = el('textarea'); ta.value = f.notes; ta.oninput = e => f.notes = e.target.value;
+  body.appendChild(field('Notes', ta));
+  if (onRun(item) && f.status!==(isCons(item)?'In Use':'In Camp'))
+    body.appendChild(div({class:'alert al-amber'},`This takes it off ${item.borrowedBy||'its camp run'}${f.status==='Missing'?' and marks it Missing':f.status==='Depleted'?' as used up':' and puts it back at its home location'}.`));
+
+  if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else if (S.confirmDel) {
+    const box = div({class:'alert al-red'});
+    box.appendChild(el('p',{style:{fontWeight:'bold',marginBottom:'10px'}},'Delete this item permanently? Its camp run history goes with it. This cannot be undone.'));
+    const rr = div({class:'btn-side-row'});
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>doDelete()},'Yes, delete'));
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmDel=false;render();}},'Cancel'));
+    box.appendChild(rr); body.appendChild(box);
+  } else {
+    const rr = div({class:'btn-side-row'});
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>doEdit()},'Save Changes'));
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{
+      if (onRun(item)) { toast('It\'s at camp — check it back in first.'); return; }
+      S.confirmDel=true; render();
+    }},'Delete This Item'));
+    body.appendChild(rr);
+  }
+  pg.appendChild(body); return pg;
+}
+
+async function doEdit() {
+  const item = S.currentItem, f = S.editForm;
+  if (!f.name.trim()) { toast('Name cannot be empty.'); return; }
+  if (!(f.belongsTo||'').trim()) { toast('Who does it belong to?'); return; }
+  if (!(f.storageLocation||'').trim()) { toast('Pick a home location.'); return; }
+  S.loading = true; render();
+  try {
+    const upd = { name:f.name.trim(), category:(f.category||'').trim(), belongsTo:f.belongsTo.trim(), storageLocation:(f.storageLocation||'').trim(), notes:(f.notes||'').trim(), status:f.status, kind:f.kind==='Consumable'?'Consumable':'Equipment' };
+    if (S.photoDraft && S.photoDraft.loading) { toast('Photos are still loading — try again in a second.'); S.loading = false; render(); return; }
+    Object.assign(upd, await photoSave('items', item.id, S.photoDraft, !!(item.photos && item.photos.length)));
+    const leavingRun = onRun(item) && f.status!==(isCons(item)?'In Use':'In Camp') ? item.campRunId : null;
+    if (leavingRun) {
+      const now = firebase.firestore.Timestamp.now();
+      if (item.activeLogId) await writeLog(item.activeLogId, f.status==='Missing' ? { missing:true }
+        : f.status==='Depleted' ? { actualReturn:now, usedUp:true } : { actualReturn:now, returnLocation:upd.storageLocation });
+      Object.assign(upd, { campRunId:null, borrowedBy:null, borrowDate:null, expectedReturn:null, activeLogId:null });
+    }
+    await writeItem(item.id, upd);
+    patchLocal(item.id, upd);
+    if (leavingRun) {
+      if (f.status!=='Missing') await addReturned(leavingRun, [item.id]);
+      await maybeCloseRun(leavingRun);
+    }
+    S.currentItem = await loadItem(item.id);
+    S.editForm = null; S.photoDraft = null; S.confirmDel = false;
+    S.page = 'detail'; toast('Changes saved.');
+    S.currentLogs = await loadLogs(item.id); S.logsFor = item.id;
+  } catch(e) { console.error(e); toast('Error saving.'); }
+  S.loading = false; render(); renderLogs();
+}
+
+async function doDelete() {
+  S.loading = true; render();
+  try {
+    await removeItem(S.currentItem.id);
+    try { await S.db.collection('photos').doc(S.currentItem.id).delete(); } catch(e) {}
+    S.currentItem = null; S.editForm = null; S.confirmDel = false;
+    S.navStack = ['welcome','home']; S.page = 'list'; toast('Item deleted.');
+  } catch(e) { console.error(e); toast('Error deleting.'); }
+  S.loading = false; render();
+}
+
+// WELCOME
+function pageWelcome() {
+  const pg = div({});
+  const wrap = div({class:'welcome-wrap'});
+  wrap.appendChild(el('h1',{class:'welcome-title'},'Welcome'));
+  wrap.appendChild(el('p',{class:'welcome-sub'},'What would you like to do?'));
+  const cards = div({class:'welcome-cards'});
+  const card = (label, onclick) => { const c = div({class:'welcome-card', onclick}); c.appendChild(el('div',{class:'wc-label'},label)); return c; };
+  cards.appendChild(card('Tuck Shop Menu', ()=>{ S.kiosk=false; S.srMode=false; startMenu(); }));
+  cards.appendChild(card('Log an Item', ()=>checkAdmin(()=>startAdd())));
+  cards.appendChild(card('Inventory Management', ()=>checkAdmin(()=>go('home'))));
+  cards.appendChild(card('Order Management', ()=>checkAdmin(()=>{ S.kitchenTab='make'; go('kitchen'); })));
+  wrap.appendChild(cards);
+  pg.appendChild(wrap); return pg;
+}
+
+// Drag a photo onto the page to use it: Log an Item, Edit Item and menu items
+const canHover = () => { try { return matchMedia('(hover:hover) and (pointer:fine)').matches; } catch(e) { return false; } };
+(function(){
+  const target = () => S.page==='add' || S.page==='edit' ? document.getElementById('cam-input')
+    : S.page==='menu-edit' ? document.getElementById('file-input') : null;
+  // Finder gives "Files"; the Photos app and browsers can hand over a file promise, a URL or an <img> instead
+  const types = e => [...((e.dataTransfer && e.dataTransfer.types) || [])];
+  const looksLikeDrop = e => { const t = types(e); return !t.length || t.some(x => x==='Files' || /uri-list|url|html|image|file/i.test(x)); };
+  let depth = 0, ov = null;
+  const show = on => {
+    if (on && !ov) { ov = div({class:'drop-overlay'}, div({class:'drop-overlay-box'}, '📷 Drop the photo to upload')); document.body.appendChild(ov); }
+    if (!on && ov) { ov.remove(); ov = null; depth = 0; }
+  };
+  window.addEventListener('dragenter', e => { if (!target() || !looksLikeDrop(e)) return; e.preventDefault(); depth++; show(true); });
+  window.addEventListener('dragover', e => {
+    if (target() && looksLikeDrop(e)) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; }
+    else if (types(e).includes('Files')) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'; }  // don't let the browser open the file
+  });
+  window.addEventListener('dragleave', () => { if (!ov) return; depth = Math.max(0, depth-1); if (!depth) show(false); });
+  window.addEventListener('drop', async e => {
+    const inp = target();
+    if (!inp) { if (types(e).includes('Files')) e.preventDefault(); return; }
+    e.preventDefault(); show(false);
+    if (typeof inp.onchange !== 'function') return;
+    const files = await droppedImages(e.dataTransfer);
+    if (!files.length) {
+      console.warn('Drop gave no image. Types:', types(e), 'files:', (e.dataTransfer && e.dataTransfer.files || []).length);
+      toast("The Photos app didn't hand the photo over. In Photos press ⌘C, then click here and press ⌘V.", 6000);
+      return;
+    }
+    inp.onchange({ target: { files } });
+  });
+  // Paste photos (⌘V / Ctrl+V) — works straight from the Mac Photos app, screenshots and most apps
+  window.addEventListener('paste', e => {
+    const inp = target();
+    if (!inp || typeof inp.onchange !== 'function' || !e.clipboardData) return;
+    const files = [...(e.clipboardData.items||[])].filter(it => it.kind==='file').map(it => it.getAsFile()).filter(isImageFile);
+    if (!files.length) return;   // plain text paste carries on as normal
+    e.preventDefault();
+    inp.onchange({ target: { files } });
+  });
+})();
+
+// Pull image files out of a drop, whatever form the source app used
+const IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|tiff?|heic|heif|avif)$/i;
+const isImageFile = f => !!f && ((f.type||'').startsWith('image/') || IMG_EXT.test(f.name||'') || (!f.type && f.size > 0));
+async function droppedImages(dt) {
+  if (!dt) return [];
+  let files = [];
+  try { for (const it of [...(dt.items||[])]) if (it.kind==='file') { const f = it.getAsFile(); if (f) files.push(f); } } catch(e) {}
+  if (!files.length) files = [...(dt.files||[])];
+  files = files.filter(isImageFile);
+  if (files.length) return files;
+  // No file handed over — try an image URL (some apps drag a link or an <img>)
+  let url = '';
+  try { url = (dt.getData('text/uri-list')||'').split('\n').find(l => l && !l.startsWith('#')) || ''; } catch(e) {}
+  if (!url) { try { const m = (dt.getData('text/html')||'').match(/<img[^>]+src="([^"]+)"/i); if (m) url = m[1]; } catch(e) {} }
+  if (!url) return [];
+  try { const r = await fetch(url); const b = await r.blob(); if ((b.type||'').startsWith('image/')) return [new File([b], 'photo', { type:b.type })]; } catch(e) {}
+  return [];
+}
+
+
+// ─── TUCK SHOP: menu → orders → kitchen ───────────────
+// The menu is separate from inventory: menu items are what customers order, not stock.
+// Each order records what was ordered, by which tribe, at which camp, and when.
+// No prices and no payment — Edge credits are handled outside the app.
+const tsMs = x => x && x.toDate ? x.toDate().getTime() : 0;
+const tuckDoc = () => S.db.collection('settings').doc('tuckshop');
+// Each campsite (JuYoung / Oldies) has its own menu and tribes. Customers pick their campsite first.
+const tuckYear = () => (S.tuck||{}).year || new Date().getFullYear();
+function campLabel(camp) { return camp ? `${camp} ${tuckYear()}` : ''; }
+function tribesNow() { return ((S.tuck||{}).tribes||{})[S.menuCamp] || []; }
+const menuCamps = m => (m.camps && m.camps.length) ? m.camps : CAMPS;
+const isRedeem = m => !!m && m.kind==='Redeemable';
+const isSoldOut = m => !!m && m.soldOut===true;
+const hasPrice = m => m && m.credits!=null && m.credits!=='';
+function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp)); }
+const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
+function menuCartLines() {
+  return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isRedeem(m) && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
+}
+function menuCartCount() { return menuCartLines().reduce((s,l)=>s+l.q, 0); }
+function menuCartCredits() { return menuCartLines().reduce((s,l)=>s+(Number(l.m.credits)||0)*l.q, 0); }
+const fmtCr = n => { n = Number(n)||0; return `${n} Edge Credit${n===1?'':'s'}`; };
+// Live updates shouldn't throw the reader back to the top of the page
+function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+
+function subscribeTuck() {
+  if (S.tuckUnsub || !S.db) return;
+  S.tuckUnsub = true;
+  S.db.collection('orders').onSnapshot(snap => {
+    S.orders = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => tsMs(a.createdAt)-tsMs(b.createdAt));
+    if (S.page==='kitchen') rerenderKeepScroll();
+  }, err => console.error('orders listener', err));
+  S.db.collection('menu').onSnapshot(snap => {
+    S.menu = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => (a.sort||0)-(b.sort||0));
+    if (S.page==='kitchen' || (S.page==='menu' && !document.querySelector('.shop-card'))) rerenderKeepScroll();
+  }, err => console.error('menu listener', err));
+  tuckDoc().onSnapshot(d => {
+    S.tuck = d.exists ? d.data() : {};
+    if (S.page==='kitchen') rerenderKeepScroll();
+  }, err => console.error('tuck settings listener', err));
+}
+
+function menuHdr(title, backFn) {
+  const h = div({class:'hdr'});
+  if (backFn) h.appendChild(el('span',{class:'hdr-back',onclick:backFn},'←'));
+  h.appendChild(el('span',{class:'hdr-title'},title));
+  if (!S.kiosk) h.appendChild(el('span',{class:'hdr-action',style:{fontSize:'18px',opacity:'.85'},onclick:()=>goWelcome()},'⌂'));
+  return h;
+}
+
+// START OF THE MENU — which campsite are you at?
+function startMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'' }; S.menuCamp = null; go('menu-camp'); }
+function pageMenuCamp() {
+  const pg = div({});
+  pg.appendChild(menuHdr('Tuck Shop', S.kiosk ? null : ()=>goWelcome()));
+  const wrap = div({class:'welcome-wrap',style:{minHeight:'70vh'}});
+  wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'32px'}},'Are you in JuYoung or Oldies?'));
+  wrap.appendChild(el('p',{class:'welcome-sub',style:{marginBottom:'36px'}},'Each campsite has its own menu.'));
+  const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
+  CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; S.cart={}; S.navStack=[]; S.page='menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
+  wrap.appendChild(cards);
+  pg.appendChild(wrap); return pg;
+}
+
+// SR LINK (?sr) — Oldies campers only: greeting, then straight to the Oldies menu
+function pageSrHome() {
+  const pg = div({});
+  const wrap = div({class:'welcome-wrap'});
+  wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
+  wrap.appendChild(el('p',{class:'welcome-sub'},'How are you today?'));
+  wrap.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'240px',fontSize:'18px',padding:'18px 28px'},onclick:()=>{ S.menuCamp='Oldies'; S.cart={}; S.orderForm={tribe:'',name:''}; S.navStack=[]; S.page='menu'; render(); }},'Menu'));
+  pg.appendChild(wrap); return pg;
+}
+const menuStartBack = () => S.srMode ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
+
+// CUSTOMER MENU — grid of menu boxes, tap + to add
+function pageMenu() {
+  if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
+  const pg = div({});
+  pg.appendChild(menuHdr(S.menuCamp==='Oldies' ? 'Japanese Tea Shop' : `Tuck Shop · ${S.menuCamp}`, menuStartBack()));
+  const body = div({class:'page',style:{paddingBottom:'180px'}});
+  const items = visibleMenu();
+  if (!items.length) {
+    body.appendChild(el('p',{style:{color:'var(--gray)',textAlign:'center',padding:'50px 0'}},'The menu isn\'t up yet. Check back soon!'));
+    pg.appendChild(body); return pg;
+  }
+  body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},'Tap + to add to your order.'));
+
+  const grid = div({class:'shop-grid'});
+  const bar = div({class:'cart-bar'});
+  const updateBar = () => {
+    const n = menuCartCount();
+    bar.innerHTML = ''; bar.style.display = n ? 'flex' : 'none';
+    bar.appendChild(div({class:'cart-bar-info'},`${n} item${n===1?'':'s'} · ${fmtCr(menuCartCredits())}`));
+    bar.appendChild(el('button',{class:'cart-bar-btn',onclick:()=>go('menu-checkout')},'Review Order →'));
+  };
+  items.forEach(m => {
+    const red = isRedeem(m);
+    const out = isSoldOut(m);
+    const card = div({class:'shop-card'+(red?' redeem':'')+(out?' sold-out':'')});
+    const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
+    if (ph.length) card.appendChild(photoCarousel(ph, { imgClass:'shop-photo', alt:m.name, record:m }));
+    else card.appendChild(div({class:'shop-photo-ph'},'🍡'));
+    const info = div({class:'shop-info'});
+    const tags = div({class:'menu-tags'});
+    if (red) tags.appendChild(el('span',{class:'redeem-tag'},'Redeemable'));
+    if (out) tags.appendChild(el('span',{class:'soldout-tag'},'Sold out'));
+    if (tags.childNodes.length) info.appendChild(tags);
+    info.appendChild(div({class:'shop-name'},m.name||'—'));
+    if (m.description) info.appendChild(div({class:'menu-desc'},m.description));
+    if (!red || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
+    if (red || out) { card.appendChild(info); grid.appendChild(card); return; }   // for show only — no + / −
+    const qr = div({class:'qty-row'});
+    const n = el('div',{class:'qty-n'},String(S.cart[m.id]||0));
+    const minus = el('button',{class:'qty-btn'},'−');
+    const sync = () => { const q = S.cart[m.id]||0; n.textContent = String(q); minus.disabled = q<=0; updateBar(); };
+    minus.onclick = () => { if ((S.cart[m.id]||0)>0) { S.cart[m.id]--; if (!S.cart[m.id]) delete S.cart[m.id]; } sync(); };
+    const plus = el('button',{class:'qty-btn',onclick:()=>{ S.cart[m.id]=(S.cart[m.id]||0)+1; sync(); }},'+');
+    minus.disabled = !(S.cart[m.id]>0);
+    qr.appendChild(minus); qr.appendChild(n); qr.appendChild(plus);
+    info.appendChild(qr);
+    card.appendChild(info);
+    grid.appendChild(card);
+  });
+  body.appendChild(grid);
+  pg.appendChild(body);
+  updateBar();
+  pg.appendChild(bar);
+  return pg;
+}
+
+// CHECKOUT — review, pick tribe, optional name
+function pageMenuCheckout() {
+  const lines = menuCartLines();
+  if (!lines.length) { S.page='menu'; return pageMenu(); }
+  const pg = div({});
+  pg.appendChild(menuHdr('Your Order', ()=>go('menu')));
+  const body = div({class:'page page-narrow',style:{paddingBottom:'110px'}});
+
+  lines.forEach(l => {
+    const row = div({class:'cart-line'});
+    if (l.m.photoUrl) row.appendChild(el('img',{src:l.m.photoUrl,alt:l.m.name}));
+    const info = div({class:'cart-line-info'});
+    info.appendChild(div({class:'cart-line-name'},l.m.name));
+    info.appendChild(div({class:'cart-line-price'},`${fmtCr(l.m.credits)} each`));
+    row.appendChild(info);
+    const qr = div({class:'qty-row',style:{marginTop:'0'}});
+    qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]--; if (!S.cart[l.m.id]) delete S.cart[l.m.id]; render(); }},'−'));
+    qr.appendChild(div({class:'qty-n'},String(l.q)));
+    qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]++; render(); }},'+'));
+    row.appendChild(qr);
+    body.appendChild(row);
+  });
+  const tr = div({class:'total-row'});
+  tr.appendChild(el('span',{},'Total'));
+  tr.appendChild(el('span',{},fmtCr(menuCartCredits())));
+  body.appendChild(tr);
+
+  body.appendChild(el('div',{class:'section-title',style:{marginTop:'22px'}},'Which tribe are you from?'));
+  const tribes = tribesNow();
+  if (tribes.length) {
+    const grid = div({class:'tribe-grid'});
+    tribes.forEach(t => {
+      const b = el('button',{class:'loc-btn'+(S.orderForm.tribe===t?' sel':'')},t);
+      b.onclick = () => { S.orderForm.tribe = t; grid.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
+      grid.appendChild(b);
+    });
+    body.appendChild(grid);
+  } else {
+    body.appendChild(field('Tribe', inp('text', S.orderForm.tribe, '', v=>S.orderForm.tribe=v)));
+  }
+  body.appendChild(field('Your Name (optional — so we can call you)', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
+
+  if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doMenuOrder()},'Place Order'));
+  pg.appendChild(body); return pg;
+}
+
+async function doMenuOrder() {
+  const lines = menuCartLines();
+  if (!lines.length) { go('menu'); return; }
+  const tribe = (S.orderForm.tribe||'').trim();
+  if (!tribe) { toast('Pick your tribe.'); return; }
+  S.loading = true; render();
+  try {
+    const orderId = await nextId('orders');
+    const c = S.tuck || {};
+    await S.db.collection('orders').doc(orderId).set({
+      orderId, camp:S.menuCamp||'', year:tuckYear(), campLabel:campLabel(S.menuCamp),
+      tribe, name:(S.orderForm.name||'').trim(),
+      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, credits:Number(l.m.credits)||0 })),
+      totalCredits: menuCartCredits(),
+      status:'pending', createdAt:firebase.firestore.Timestamp.now(), doneAt:null
+    });
+    S.placedTotal = menuCartCredits();
+    S.placedOrderId = orderId; S.cart = {}; S.orderForm = { tribe:'', name:'' };
+    S.navStack = []; S.page = 'menu-ok';
+  } catch(e) { console.error(e); toast('Error placing order. Try again.'); }
+  S.loading = false; render();
+}
+
+function resetMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'' }; S.placedOrderId = null; S.navStack = []; S.page = S.srMode ? 'sr-home' : 'menu'; render(); }
+
+function pageMenuOk() {
+  const pg = div({});
+  pg.appendChild(menuHdr('Order Placed'));
+  const w = div({class:'success-wrap'});
+  w.appendChild(el('div',{class:'success-icon'},'✅'));
+  w.appendChild(el('h2',{style:{marginBottom:'10px'}},'Your order is in!'));
+  w.appendChild(el('div',{style:{fontSize:'34px',fontWeight:'800',color:'var(--navy)',marginBottom:'10px'}},S.placedOrderId||''));
+  w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},`Total: ${fmtCr(S.placedTotal)}`));
+  w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'28px'}},'Listen out for your order number.'));
+  const dw = div({style:{display:'flex',justifyContent:'center'}});
+  dw.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'220px'},onclick:()=>resetMenu()},'New Order'));
+  w.appendChild(dw);
+  pg.appendChild(w);
+  if (S.kiosk) { const id = S.placedOrderId; setTimeout(() => { if (S.page==='menu-ok' && S.placedOrderId===id) resetMenu(); }, 15000); }
+  return pg;
+}
+
+// ─── ADMIN: KITCHEN (to make · summary · menu) ────────
+function pageKitchen() {
+  const pg = div({});
+  pg.appendChild(hdr('Order Management', null, ()=>goWelcome(), '⚙', ()=>checkAdmin(()=>{ S.tuckForm=null; go('settings'); })));
+  const body = div({class:'page'});
+  const pills = div({class:'pills'});
+  [['make','To Make'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
+    pills.appendChild(el('span',{class:'pill'+(S.kitchenTab===k?' active':''),onclick:()=>{S.kitchenTab=k;render();}},lbl)));
+  body.appendChild(pills);
+  if (S.kitchenTab==='summary') kitchenSummary(body);
+  else if (S.kitchenTab==='menu') kitchenMenu(body);
+  else kitchenMake(body);
+  pg.appendChild(body); return pg;
+}
+
+function orderLinesBox(o) {
+  const box = div({class:'order-lines'});
+  (o.items||[]).forEach(li => {
+    const r = div({class:'order-line',style:{gap:'10px',alignItems:'flex-start'}});
+    const left = div({style:{flex:'1',minWidth:'0'}});
+    left.appendChild(div({style:{fontWeight:'700'}},`${li.qty} × ${li.name}`));
+    if (li.credits!=null) left.appendChild(div({style:{color:'var(--gray)',fontSize:'12px'}},`${fmtCr(li.credits)} each`));
+    r.appendChild(left);
+    if (li.credits!=null) r.appendChild(el('span',{style:{whiteSpace:'nowrap'}},fmtCr(li.credits*li.qty)));
+    box.appendChild(r);
+  });
+  if (o.totalCredits != null) {
+    const t = div({class:'order-total',style:{fontWeight:'400'}});
+    t.appendChild(el('span',{},'Total')); t.appendChild(el('span',{},fmtCr(o.totalCredits)));
+    box.appendChild(t);
+  }
+  return box;
+}
+
+function orderTicket(o, done) {
+  const card = div({class:'order-card ticket'+(done?' ticket-done':'')});
+  const top = div({class:'order-top'});
+  top.appendChild(el('span',{class:'order-id'},o.orderId));
+  top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
+  if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
+  card.appendChild(top);
+  if (done) card.appendChild(div({class:'order-meta'},`Ordered ${fmtDateTime(o.createdAt)} · done ${fmtDateTime(o.doneAt)}`));
+  else {
+    const mins = Math.max(0, Math.round((Date.now()-tsMs(o.createdAt))/60000));
+    card.appendChild(div({class:'order-meta'},`${fmtDateTime(o.createdAt)} · ${mins<1?'just now':mins+' min ago'}`));
+  }
+  card.appendChild(orderLinesBox(o));
+  return card;
+}
+
+function kitchenMake(body) {
+  kitchenCampPills(body);
+
+  const pending = S.orders.filter(o => o.status==='pending' && kitchenCampOk(o.camp));
+  const agg = {};
+  pending.forEach(o => (o.items||[]).forEach(li => { agg[li.name] = (agg[li.name]||0) + (li.qty||0); }));
+  body.appendChild(el('div',{class:'section-title'},'To make now'));
+  const names = Object.keys(agg).sort((a,b) => agg[b]-agg[a]);
+  if (!names.length) body.appendChild(el('p',{style:{color:'var(--gray)',padding:'10px 0 24px'}},'All caught up — nothing to make.'));
+  else {
+    const grid = div({class:'make-grid'});
+    names.forEach(n => { const t = div({class:'make-tile'}); t.appendChild(div({class:'make-n'},String(agg[n]))); t.appendChild(div({class:'make-name'},n)); grid.appendChild(t); });
+    body.appendChild(grid);
+  }
+
+  body.appendChild(el('div',{class:'section-title'},`Orders waiting (${pending.length})`));
+  const tickets = div({class:'ticket-grid'});
+  pending.forEach(o => {
+    const card = orderTicket(o, false);
+    const acts = div({class:'order-actions'});
+    if (S.confirmCancelId===o.orderId) {
+      const cbox = div({class:'alert al-red',style:{width:'100%',marginBottom:'0'}});
+      cbox.appendChild(el('p',{style:{fontWeight:'bold',marginBottom:'10px'}},'Cancel this order? It won\'t count as gone out.'));
+      const rr = div({class:'btn-side-row'});
+      rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>setOrderStatus(o.orderId,'cancelled')},'Yes, cancel'));
+      rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmCancelId=null;render();}},'Keep'));
+      cbox.appendChild(rr); acts.appendChild(cbox);
+    } else {
+      acts.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>setOrderStatus(o.orderId,'done')},'✓ Done'));
+      acts.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmCancelId=o.orderId;rerenderKeepScroll();}},'Cancel'));
+    }
+    card.appendChild(acts);
+    tickets.appendChild(card);
+  });
+  body.appendChild(tickets);
+
+  const done = S.orders.filter(o => o.status==='done' && kitchenCampOk(o.camp)).sort((a,b) => tsMs(b.doneAt)-tsMs(a.doneAt)).slice(0,5);
+  if (done.length) {
+    body.appendChild(div({class:'divider'}));
+    body.appendChild(el('div',{class:'section-title'},'Just done'));
+    const grid = div({class:'ticket-grid'});
+    done.forEach(o => {
+      const card = orderTicket(o, true);
+      const acts = div({class:'order-actions'});
+      acts.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>setOrderStatus(o.orderId,'pending')},'Undo'));
+      card.appendChild(acts);
+      grid.appendChild(card);
+    });
+    body.appendChild(grid);
+  }
+}
+
+async function setOrderStatus(orderId, status) {
+  S.confirmCancelId = null;
+  const now = firebase.firestore.Timestamp.now();
+  const upd = { status, doneAt: status==='done'?now:null, cancelledAt: status==='cancelled'?now:null };
+  const o = S.orders.find(x => x.orderId===orderId); if (o) Object.assign(o, upd);
+  rerenderKeepScroll();
+  try {
+    await Promise.race([S.db.collection('orders').doc(orderId).set(upd, { merge:true }), new Promise(r => setTimeout(r, 5000))]);
+  } catch(e) { console.error(e); toast('Error saving. Try again.'); }
+}
+
+// SUMMARY — what went out, by day, tribe and hour (cancelled orders don't count)
+function dayKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function dayLabel(k) { const [y,m,d] = k.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('en-MY',{weekday:'short',day:'numeric',month:'short'}); }
+function hourLabel(h) { return `${h%12||12}${h<12?'am':'pm'}`; }
+
+function summaryLines() {
+  const camps = [...new Set(S.orders.map(o => o.campLabel||'(no camp)'))];
+  if (!S.sumCamp || (S.sumCamp!=='All' && !camps.includes(S.sumCamp))) { const last = S.orders[S.orders.length-1]; S.sumCamp = last ? (last.campLabel||'(no camp)') : 'All'; }
+  const lines = [];
+  S.orders.filter(o => o.status!=='cancelled' && (S.sumCamp==='All' || (o.campLabel||'(no camp)')===S.sumCamp)).forEach(o => {
+    const d = new Date(tsMs(o.createdAt));
+    (o.items||[]).forEach(li => lines.push({ o, item:li.name, qty:li.qty||0, tribe:o.tribe||'—', day:dayKey(d), hour:d.getHours(), d }));
+  });
+  return { camps, lines };
+}
+
+function pivotTable(rowsKey, colsKey, lines, rowFmt, colFmt) {
+  const rows = [...new Set(lines.map(l=>l[rowsKey]))].sort((a,b)=>typeof a==='number'?a-b:String(a).localeCompare(String(b)));
+  const cols = [...new Set(lines.map(l=>l[colsKey]))].sort((a,b)=>typeof a==='number'?a-b:String(a).localeCompare(String(b)));
+  const cell = {}; lines.forEach(l => { const k = l[rowsKey]+'|'+l[colsKey]; cell[k] = (cell[k]||0) + l.qty; });
+  const wrap = div({class:'sheet-wrap',style:{marginBottom:'26px'}});
+  const t = el('table',{class:'sheet-table'});
+  const hr = el('tr'); hr.appendChild(el('th',{},''));
+  cols.forEach(c => hr.appendChild(el('th',{},colFmt?colFmt(c):String(c))));
+  hr.appendChild(el('th',{},'Total'));
+  const th = el('thead'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  rows.forEach(r => {
+    const tr = el('tr'); tr.appendChild(el('td',{style:{fontWeight:'700'}},rowFmt?rowFmt(r):String(r)));
+    let tot = 0;
+    cols.forEach(c => { const v = cell[r+'|'+c]||0; tot += v; tr.appendChild(el('td',{style:{color:v?'#000':'var(--border)'}},String(v))); });
+    tr.appendChild(el('td',{style:{fontWeight:'800'}},String(tot)));
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); wrap.appendChild(t);
+  return wrap;
+}
+
+function kitchenSummary(body) {
+  const { camps, lines } = summaryLines();
+  if (!S.orders.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'20px 0'}},'No orders yet.')); return; }
+  const pills = div({class:'pills'});
+  [...camps, 'All'].forEach(c => pills.appendChild(el('span',{class:'pill'+(S.sumCamp===c?' active':''),onclick:()=>{S.sumCamp=c;render();}},c)));
+  body.appendChild(pills);
+
+  const orders = new Set(lines.map(l=>l.o.orderId)).size;
+  const sb = div({class:'stat-box'});
+  [[orders,'Orders'],[lines.reduce((s,l)=>s+l.qty,0),'Items Out'],[new Set(lines.map(l=>l.day)).size,'Days']].forEach(([n,lbl]) => {
+    const s = div({class:'stat'}); s.appendChild(el('div',{class:'stat-n'},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s);
+  });
+  body.appendChild(sb);
+  if (!lines.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'Nothing went out for this camp.')); return; }
+
+  body.appendChild(el('div',{class:'section-title'},'What went out each day'));
+  body.appendChild(pivotTable('item','day',lines,null,dayLabel));
+  body.appendChild(el('div',{class:'section-title'},'What each tribe ordered'));
+  body.appendChild(pivotTable('item','tribe',lines));
+  body.appendChild(el('div',{class:'section-title'},'Items out by hour'));
+  body.appendChild(pivotTable('hour','day',lines,hourLabel,dayLabel));
+
+  body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>exportOrdersCsv(lines)},'Download as CSV'));
+}
+
+function exportOrdersCsv(lines) {
+  const esc = v => `"${String(v==null?'':v).replace(/"/g,'""')}"`;
+  const rows = [['Order','Camp','Date','Time','Tribe','Name','Item','Qty','Status']];
+  lines.forEach(l => rows.push([l.o.orderId, l.o.campLabel||'', l.day, l.d.toTimeString().slice(0,5), l.tribe, l.o.name||'', l.item, l.qty, l.o.status]));
+  const blob = new Blob([rows.map(r=>r.map(esc).join(',')).join('\n')], { type:'text/csv' });
+  const a = el('a',{href:URL.createObjectURL(blob),download:`tuck-shop-${(S.sumCamp||'all').replace(/\s+/g,'-').toLowerCase()}.csv`});
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function kitchenCampPills(body) {
+  if (!S.kitchenCamp) S.kitchenCamp = localStorage.getItem('wwsc-kitchen-camp') || 'All';
+  const p = div({class:'pills',style:{marginBottom:'18px'}});
+  p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
+  [...CAMPS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
+  body.appendChild(p);
+}
+
+// EDIT MENU (admin)
+function kitchenMenu(body) {
+  kitchenCampPills(body);
+  body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'20px'},onclick:()=>{
+    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, camps: S.kitchenCamp && S.kitchenCamp!=='All' ? [S.kitchenCamp] : [...CAMPS] }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
+  }},'+ Add Menu Item'));
+  if (!S.menu.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No menu items yet.')); return; }
+  const grid = div({class:'shop-grid',style:{paddingBottom:'20px'}});
+  S.menu.forEach((m, idx) => {
+    if (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp)) return;
+    const card = div({class:'shop-card'+(isRedeem(m)?' redeem':'')+(isSoldOut(m)?' sold-out':''),style:{cursor:'pointer',opacity:m.visible===false?'.55':'1'},onclick:()=>{ S.menuEdit = { kind:'Orderable', ...m }; S.menuDraft = null; S.confirmDel = false; go('menu-edit'); }});
+    const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
+    if (ph.length) card.appendChild(photoCarousel(ph, { imgClass:'shop-photo', alt:m.name, open:false, record:m }));
+    else card.appendChild(div({class:'shop-photo-ph'},'🍡'));
+    const info = div({class:'shop-info'});
+    const tags = div({class:'menu-tags'});
+    if (isRedeem(m)) tags.appendChild(el('span',{class:'redeem-tag'},'Redeemable'));
+    if (isSoldOut(m)) tags.appendChild(el('span',{class:'soldout-tag'},'Sold out'));
+    if (tags.childNodes.length) info.appendChild(tags);
+    info.appendChild(div({class:'shop-name'},m.name||'—'));
+    if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
+    info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
+    if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
+    const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
+    const row = div({class:'qty-row'});
+    const up = mv(-1); up.disabled = idx===0; const dn = mv(1); dn.disabled = idx===S.menu.length-1;
+    row.appendChild(up); row.appendChild(el('span',{style:{fontSize:'12px',color:'var(--gray)',fontWeight:'600',whiteSpace:'nowrap'}},'Move')); row.appendChild(dn);
+    info.appendChild(row);
+    info.appendChild(el('button',{class:'btn-lift btn-lift-outline soldout-btn',onclick:e=>{ e.stopPropagation(); setSoldOut(m, !isSoldOut(m)); }},isSoldOut(m)?'Back in stock':'Mark sold out'));
+    card.appendChild(info);
+    grid.appendChild(card);
+  });
+  body.appendChild(grid);
+}
+
+async function setSoldOut(m, v) {
+  try {
+    await S.db.collection('menu').doc(m.id).set({ soldOut:v }, { merge:true });
+    m.soldOut = v; rerenderKeepScroll(); toast(v ? `${m.name} marked sold out.` : `${m.name} is back on.`);
+  } catch(e) { console.error(e); toast('Could not update. Try again.'); }
+}
+
+async function moveMenu(idx, d) {
+  const arr = [...S.menu];
+  if (!arr[idx+d]) return;
+  [arr[idx], arr[idx+d]] = [arr[idx+d], arr[idx]];
+  arr.forEach((m,i) => m.sort = i+1);
+  S.menu = arr; render();
+  try { const b = S.db.batch(); arr.forEach(m => b.set(S.db.collection('menu').doc(m.id), { sort:m.sort }, { merge:true })); await b.commit(); }
+  catch(e) { console.error(e); toast('Error reordering.'); }
+}
+
+function pageMenuEdit() {
+  const f = S.menuEdit;
+  if (!f) { go('kitchen'); return div({}); }
+  const pg = div({});
+  pg.appendChild(hdr(f.id ? 'Edit Menu Item' : 'New Menu Item', null, ()=>{ S.menuEdit=null; S.menuDraft=null; S.kitchenTab='menu'; go('kitchen'); }));
+  const body = div({class:'page page-narrow'});
+
+  if (!S.menuDraft) S.menuDraft = draftFrom(f);
+  const fi = setupPhotoInput('file-input', () => S.menuDraft, 800);
+  body.appendChild(field('Photos (optional)', photoGallery(S.menuDraft, fi)));
+
+  body.appendChild(field('Name', inp('text', f.name, 'e.g. Dango Set', v=>f.name=v)));
+  if (!f.kind) f.kind = 'Orderable';
+  body.appendChild(field('Type', sel(f.kind, ['Orderable','Redeemable'], v=>{ f.kind=v; render(); })));
+  if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box, for show only — campers can\'t add it to an order.'));
+  const cr = el('input',{type:'number',min:'0',step:'1',placeholder:f.kind==='Redeemable'?'Leave blank to hide the price':'0'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
+  body.appendChild(field(f.kind==='Redeemable' ? 'Price (Edge Credits, optional)' : 'Price (Edge Credits)', cr));
+  const ta = el('textarea',{placeholder:'What\'s in it — shown to customers'}); ta.value = f.description||''; ta.oninput = e=>f.description=e.target.value;
+  body.appendChild(field('Description (optional)', ta));
+  const vRow = div({class:'chk-box'});
+  const vChk = el('input',{type:'checkbox',id:'menu-vis-chk',class:'chk'});
+  vChk.checked = f.visible!==false; vChk.onchange = e=>f.visible=e.target.checked;
+  const vItem = div({class:'chk-item'}); vItem.appendChild(vChk);
+  vItem.appendChild(el('label',{for:'menu-vis-chk',class:'chk-label'},'Show on menu'));
+  vRow.appendChild(vItem);
+  const sChk = el('input',{type:'checkbox',id:'menu-sold-chk',class:'chk'});
+  sChk.checked = f.soldOut===true; sChk.onchange = e=>f.soldOut=e.target.checked;
+  const sItem = div({class:'chk-item'}); sItem.appendChild(sChk); sItem.appendChild(el('label',{for:'menu-sold-chk',class:'chk-label'},'Sold out'));
+  if (!f.camps) f.camps = [...CAMPS];
+  const cRow = div({class:'chk-box'});
+  CAMPS.forEach(c => {
+    const id = 'menu-camp-'+c;
+    const cb = el('input',{type:'checkbox',id,class:'chk'});
+    cb.checked = f.camps.includes(c);
+    cb.onchange = e => { f.camps = e.target.checked ? [...new Set([...f.camps, c])] : f.camps.filter(x=>x!==c); };
+    const w = div({class:'chk-item'});
+    w.appendChild(cb); w.appendChild(el('label',{for:id,class:'chk-label'},c));
+    cRow.appendChild(w);
+  });
+  body.appendChild(field('On the menu at', cRow));
+  vRow.appendChild(sItem);
+  body.appendChild(field('Visibility', vRow));
+
+  if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else if (S.confirmDel) {
+    const box = div({class:'alert al-red'});
+    box.appendChild(el('p',{style:{fontWeight:'bold',marginBottom:'10px'}},'Delete this menu item? Past orders keep their record. To take it off the menu for now, untick "Show on menu" instead.'));
+    const rr = div({class:'btn-side-row'});
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>doMenuDelete()},'Yes, delete'));
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmDel=false;render();}},'Cancel'));
+    box.appendChild(rr); body.appendChild(box);
+  } else {
+    const rr = div({class:'btn-side-row'});
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>doMenuSave()},'Save'));
+    if (f.id) rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmDel=true;render();}},'Delete'));
+    body.appendChild(rr);
+  }
+  pg.appendChild(body); return pg;
+}
+
+async function doMenuSave() {
+  const f = S.menuEdit;
+  if (!(f.name||'').trim()) { toast('Give it a name.'); return; }
+  const red = f.kind==='Redeemable', blank = f.credits==='' || f.credits==null;
+  if ((!red && blank) || (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0))) { toast('Set a price in Edge Credits (0 is fine).'); return; }
+  if (!f.camps || !f.camps.length) { toast('Tick JuYoung, Oldies or both.'); return; }
+  S.loading = true; render();
+  try {
+    const id = f.id || await nextId('menu');
+    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true };
+    if (!f.id) data.sort = S.menu.reduce((m,x) => Math.max(m, x.sort||0), 0) + 1;
+    if (S.menuDraft && S.menuDraft.loading) { toast('Photos are still loading — try again in a second.'); S.loading = false; render(); return; }
+    const prev = f.id ? S.menu.find(x => x.id===f.id) : null;
+    Object.assign(data, await photoSave('menu', id, S.menuDraft, !!(prev && prev.photos && prev.photos.length)));
+    await S.db.collection('menu').doc(id).set(data, { merge:true });
+    S.menuEdit = null; S.menuDraft = null; S.kitchenTab = 'menu';
+    toast('Menu saved.'); S.page = 'kitchen';
+  } catch(e) { console.error(e); toast('Error saving. Try again.'); }
+  S.loading = false; render();
+}
+
+async function doMenuDelete() {
+  const f = S.menuEdit;
+  S.loading = true; render();
+  try {
+    await S.db.collection('menu').doc(f.id).delete();
+    try { await S.db.collection('photos').doc(f.id).delete(); } catch(e) {}
+    S.menuEdit = null; S.confirmDel = false; S.kitchenTab = 'menu';
+    toast('Menu item deleted.'); S.page = 'kitchen';
+  } catch(e) { console.error(e); toast('Error deleting.'); }
+  S.loading = false; render();
+}
+
+// SETTINGS → Tuck Shop: year + tribes per campsite (shared by every device)
+function settingsTuck(body) {
+  const t = S.tuck || {};
+  if (!S.tuckForm) S.tuckForm = { camp: CAMPS[0], year: t.year || new Date().getFullYear(), tribesText: ((t.tribes||{})[CAMPS[0]]||[]).join('\n') };
+  const f = S.tuckForm;
+  body.appendChild(el('div',{class:'section-title'},'Tuck Shop'));
+  body.appendChild(el('p',{style:{fontSize:'13px',color:'var(--gray)',marginBottom:'12px',lineHeight:'1.6'}},
+    'Customers pick JuYoung or Oldies before they see the menu, then pick their tribe from that campsite\'s list. Orders are tagged with the campsite and year.'));
+  const yr = el('input',{type:'number',min:'2020',max:'2100'}); yr.value = f.year; yr.oninput = e => f.year = parseInt(e.target.value)||'';
+  body.appendChild(field('Year', yr));
+  body.appendChild(field('Edit tribes for', sel(f.camp, CAMPS, v => { f.camp = v; f.tribesText = (((S.tuck||{}).tribes||{})[v]||[]).join('\n'); render(); })));
+  const ta = el('textarea',{placeholder:'One tribe per line',style:{minHeight:'150px'}}); ta.value = f.tribesText; ta.oninput = e => f.tribesText = e.target.value;
+  body.appendChild(field(`${f.camp} tribes (one per line)`, ta));
+  body.appendChild(btn('btn-lift btn-lift-outline','Save Tuck Shop Settings', async () => {
+    const tribes = f.tribesText.split('\n').map(x=>x.trim()).filter(Boolean);
+    try {
+      await tuckDoc().set({ year:f.year||new Date().getFullYear(), tribes:{ ...((S.tuck||{}).tribes||{}), [f.camp]:tribes } }, { merge:true });
+      toast(`Saved: ${tribes.length} ${f.camp} tribe${tribes.length===1?'':'s'}, year ${f.year}.`);
+    } catch(e) { console.error(e); toast('Error saving.'); }
+  }));
+  const base = location.origin + location.pathname;
+  body.appendChild(el('p',{style:{fontSize:'13px',color:'var(--gray)',margin:'16px 0 10px',lineHeight:'1.6'}},
+    'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
+  body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
+  body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
+    const r = div({class:'link-row'});
+    const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
+    r.appendChild(t);
+    r.appendChild(el('button',{class:'btn-lift btn-lift-outline link-copy',onclick:async()=>{ try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch(e) { toast(url); } }},'Copy'));
+    body.appendChild(r);
+  });
+}
+
+// ─── TEST DATA (Settings → Test Data; only shown when the URL has ?test) ─
+const TEST_MODE = false; // production build: the test-data loader is switched off
+
+function testPhoto(emoji, bg) {
+  const c = document.createElement('canvas'); c.width = c.height = 400;
+  const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, 400, 400);
+  x.font = '190px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, 200, 215);
+  return c.toDataURL('image/jpeg', 0.72);
+}
+
+async function loadTestData() {
+  const now = Date.now(), DAY = 86400000;
+  const T = ms => firebase.firestore.Timestamp.fromDate(new Date(ms));
+  const base = { status:'Available', campRunId:null, borrowedBy:null, borrowDate:null, expectedReturn:null, activeLogId:null, notes:'', isTest:true };
+  const ids = {}; let n = 0;
+  const add = async (key, o, emoji, bg) => {
+    const id = await nextId('items'); ids[key] = id; n++;
+    await writeItem(id, { ...base, ...o, id, photoUrl: testPhoto(emoji, bg), dateAdded: T(now - n*60000) });
+  };
+
+  // Inventory — categories and "belongs to" values are examples; you'll add your own
+  await add('bowA', { name:'Recurve Bow A', category:'Archery', belongsTo:'Activities', storageLocation:'Store Room – Shelf A' }, '🏹', '#FEF3C7');
+  await add('bowB', { name:'Recurve Bow B', category:'Archery', belongsTo:'Activities', storageLocation:'Store Room – Shelf A' }, '🏹', '#FEF3C7');
+  await add('quiver', { name:'Arrow Quiver (12 arrows)', category:'Archery', belongsTo:'Activities', storageLocation:'Store Room – Shelf A' }, '🎯', '#FEE2E2');
+  await add('paddles', { name:'Kayak Paddle Set (×6)', category:'Water Sports', belongsTo:'Activities', storageLocation:'Store Room – Shelf B' }, '🛶', '#DBEAFE');
+  await add('jackets', { name:'Life Jackets (bundle of 10)', category:'Water Sports', belongsTo:'Activities', storageLocation:'Store Room – Shelf B' }, '🦺', '#FFEDD5');
+  await add('rope', { name:'Tug of War Rope', category:'Field Games', belongsTo:'Activities', storageLocation:'Store Room – Shelf C' }, '🪢', '#E7E5E4');
+  await add('frisbee', { name:'Frisbees (set of 5)', category:'Field Games', belongsTo:'Activities', storageLocation:'Store Room – Shelf C', status:'Missing' }, '🥏', '#DCFCE7');
+  await add('totem', { name:'Jedi Tribe Totem', category:'Tribe Items', belongsTo:'Programme', storageLocation:'Tribe Cabinet' }, '🗿', '#E0E7FF');
+  await add('banner', { name:'Elf Tribe Banner', category:'Tribe Items', belongsTo:'Programme', storageLocation:'Tribe Cabinet' }, '🚩', '#D1FAE5');
+  await add('speaker', { name:'PA Speaker', category:'Sound', belongsTo:'Worship', storageLocation:'AV Cupboard' }, '🔊', '#E5E7EB');
+  await add('mic', { name:'Wireless Mic', category:'Sound', belongsTo:'Worship', storageLocation:'AV Cupboard' }, '🎤', '#F3E8FF');
+  await add('lanterns', { name:'Japanese Lanterns (string of 10)', category:'Decor', belongsTo:'Tuck Shop', storageLocation:'Store Room – Shelf D' }, '🏮', '#FEE2E2');
+  await add('curtain', { name:'Tea House Curtain', category:'Decor', belongsTo:'Tuck Shop', storageLocation:'Store Room – Shelf D' }, '🎎', '#FCE7F3');
+  await add('dispenser', { name:'Hot Water Dispenser', category:'Kitchen', belongsTo:'Tuck Shop', storageLocation:'Kitchen' }, '♨️', '#E0F2FE');
+  await add('cooler', { name:'Cooler Box (large)', category:'Kitchen', belongsTo:'Tuck Shop', storageLocation:'Kitchen' }, '🧊', '#E0F2FE');
+  await add('camera', { name:'Camera Kit', category:'Photography', belongsTo:'Marketing', storageLocation:'AV Cupboard',
+    photos:[testPhoto('📷','#F5F5F4'), testPhoto('🔋','#E0E7FF'), testPhoto('🎒','#FEF3C7')],
+    comments:[{ by:'Khai Ling', text:'Lens cap missing, using a spare.', at:T(now - 2*DAY) }, { by:'Test Person', text:'Battery charger is in the side pocket.', at:T(now - DAY) }] }, '📷', '#F5F5F4');
+  // Consumables — no count, status set by hand
+  await add('teabags', { name:'Green Tea Bags', kind:'Consumable', status:'Restocked', category:'Kitchen', belongsTo:'Tuck Shop', storageLocation:'Kitchen' }, '🍵', '#DCFCE7');
+  await add('cups', { name:'Paper Cups', kind:'Consumable', status:'In Use', category:'Kitchen', belongsTo:'Tuck Shop', storageLocation:'Kitchen' }, '🥤', '#FEF3C7');
+  await add('batteries', { name:'AA Batteries', kind:'Consumable', status:'Leftover from last camp', category:'Sound', belongsTo:'Worship', storageLocation:'AV Cupboard' }, '🔋', '#E0E7FF');
+  await add('tape', { name:'Masking Tape', kind:'Consumable', status:'Depleted', category:'Decor', belongsTo:'Programme', storageLocation:'Store Room – Shelf D' }, '🩹', '#FEE2E2');
+
+  // One camp run still out and past its expected-back date (→ Overdue), with one item already back
+  const runId = await nextId('runs');
+  const year = new Date().getFullYear();
+  const packed = T(now - 6*DAY), due = T(now - 2*DAY), runName = `JuYoung ${year}`;
+  const runIds = ['paddles','jackets','rope','speaker'].map(k => ids[k]);
+  const tr = {}; runIds.forEach((id, k) => tr[id] = { to: k===2 ? { mode:'Drive', driver:'Test Person' } : { mode:'Lorry', driver:null }, back: id===ids.speaker ? { mode:'Lorry', driver:null } : undefined });
+  Object.values(tr).forEach(v => { if (!v.back) delete v.back; });
+  for (const id of runIds) {
+    const logId = `${runId}-${id}`;
+    const back = id===ids.speaker;
+    await writeLog(logId, { logId, itemId:id, itemName:'', borrowedBy:runName, contact:'0123456789', reason:`Camp run ${runId} (JuYoung) · in charge: Test Person`, lead:'Test Person', camp:'JuYoung', transportTo: tr[id].to, transportBack: tr[id].back || null,
+      borrowDate:packed, expectedReturn:due, actualReturn: back ? T(now - 3*DAY) : null, returnLocation: back ? 'AV Cupboard' : null, returnPhotoUrl: back ? testPhoto('📦','#E5E7EB') : null, loggedBy:'Camp Run', campRunId:runId, isTest:true });
+    if (!back) await writeItem(id, { status:'In Camp', borrowedBy:runName, borrowDate:packed, expectedReturn:due, activeLogId:logId, campRunId:runId });
+  }
+  await S.db.collection('campRuns').doc(runId).set({ runId, name:runName, camp:'JuYoung', lead:'Test Person', contact:'0123456789', transport: tr,
+    itemIds:runIds, returnedIds:[ids.speaker], status:'open', createdAt:packed, expectedReturn:due, closedAt:null, isTest:true });
+
+  // Tuck shop: current camp + tribes
+  const tribes = {
+    Oldies: ['Jedi 1','Jedi 2','Jedi 3','Jedi 4','Elf 1','Elf 2','Elf 3'],
+    JuYoung: Array.from({length:14}, (_,i) => `Tribe ${i+1}`)
+  };
+  await tuckDoc().set({ year:new Date().getFullYear(), tribes }, { merge:true });
+
+  // Menu
+  const menuDefs = [
+    ['Dango Set','3 skewers of chewy rice dumplings with sweet soy glaze. Good for sharing.','🍡','#FCE7F3',5,['JuYoung','Oldies']],
+    ['Anmitsu Set','Agar jelly, sweet red beans, fruit and syrup.','🍧','#EDE9FE',6,['Oldies']],
+    ['Iced Peach Tea','Cold brewed tea with peach syrup. Add sparkling water if you like.','🍑','#FFEDD5',3,['JuYoung','Oldies']],
+    ['Iced Lemon Tea','Cold brewed tea with lemon.','🍋','#FEF9C3',3,['JuYoung']],
+    ['Miso Soup','Warm miso with tofu and seaweed.','🍲','#FEF3C7',4,['Oldies']],
+    ['Snack Box','A mix of Japanese snacks.','🍱','#DCFCE7',8,['JuYoung']],
+    ['Tea Ceremony Experience','Redeem at the counter with your tribe leader.','🍵','#FEF3C7',null,['Oldies'],'Redeemable']
+  ];
+  const menu = [];
+  for (let i = 0; i < menuDefs.length; i++) {
+    const [name, description, emoji, bg, credits, camps, kind] = menuDefs[i];
+    const id = await nextId('menu');
+    const m = { id, name, description, credits, camps, kind: kind||'Orderable', visible:true, sort:i+1, photoUrl:testPhoto(emoji, bg), isTest:true };
+    if (i===0) m.photos = [m.photoUrl, testPhoto('🍵', '#DCFCE7'), testPhoto('🏮', '#FEE2E2')];
+    if (name==='Miso Soup') m.soldOut = true;
+    await S.db.collection('menu').doc(id).set(m); menu.push(m);
+  }
+
+  // Three days of orders (two days ago → today), mostly afternoon and late-night tuck shop slots
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const pick = a => a[Math.floor(rnd()*a.length)];
+  const oldiesMenu = menu.filter(m => m.camps.includes('Oldies') && m.kind!=='Redeemable');
+  const names = ['', '', 'Mei', 'Josh', 'Hannah', 'Wei Jie', 'Sarah', ''];
+  const slots = [];
+  const today0 = new Date(); today0.setHours(0,0,0,0);
+  for (let d = 2; d >= 0; d--) for (const h of [15, 16, 21, 22]) {
+    const count = 2 + Math.floor(rnd()*4);
+    for (let k = 0; k < count; k++) slots.push(today0.getTime() - d*DAY + h*3600000 + Math.floor(rnd()*55)*60000);
+  }
+  slots.sort((a,b) => a-b);
+  for (let si = 0; si < slots.length; si++) {
+    const t = slots[si];
+    const when = Math.min(t, now - 60000);
+    const lines = []; const used = new Set();
+    const nLines = 1 + Math.floor(rnd()*3);
+    for (let k = 0; k < nLines; k++) { const m = pick(oldiesMenu); if (used.has(m.id)) continue; used.add(m.id); lines.push({ menuId:m.id, name:m.name, qty:1+Math.floor(rnd()*3), credits:m.credits }); }
+    const orderId = await nextId('orders');
+    const pending = si >= slots.length - 3; // the latest three are still waiting to be made
+    await S.db.collection('orders').doc(orderId).set({
+      orderId, camp:'Oldies', year:new Date().getFullYear(), campLabel:`Oldies ${new Date().getFullYear()}`,
+      tribe: pick(tribes.Oldies), name: pick(names), items: lines, totalCredits: lines.reduce((s,l)=>s+l.credits*l.qty, 0),
+      status: pending ? 'pending' : 'done', createdAt: T(when), doneAt: pending ? null : T(Math.min(when + 8*60000, now - 30000)), isTest:true
+    });
+  }
+}
+
+async function wipeAllData() {
+  for (const c of ['items','borrowLogs','consumableLogs','campRuns','orders','menu','settings','_counters']) {
+    const snap = await S.db.collection(c).get();
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = S.db.batch();
+      snap.docs.slice(i, i+400).forEach(d => b.delete(d.ref));
+      await b.commit();
+    }
+  }
+}
+
+function settingsTest(body) {
+  if (!TEST_MODE) return;
+  body.appendChild(div({class:'divider'}));
+  body.appendChild(el('div',{class:'section-title'},'Test Data'));
+  body.appendChild(el('p',{style:{fontSize:'13px',color:'var(--gray)',marginBottom:'12px',lineHeight:'1.6'}},
+    'Loads 16 sample equipment items (one marked Missing), 4 consumables, a couple of comments, a JuYoung camp run that is overdue, a menu with prices (some items JuYoung-only, some Oldies-only), placeholder tribes for both campsites, and three days of Oldies orders so the Summary has something to show. Wipe everything before real setup.'));
+  if (S.testBusy) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}),el('p',{},S.testBusy))); return; }
+  if (S.confirmWipe) {
+    const box = div({class:'alert al-red'});
+    box.appendChild(el('p',{style:{fontWeight:'bold',marginBottom:'10px'}},'Delete EVERYTHING — all items, history, camp runs, orders, the menu and tuck shop settings? This cannot be undone.'));
+    const rr = div({class:'btn-side-row'});
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{
+      S.confirmWipe=false; S.testBusy='Deleting everything...'; render();
+      try { await wipeAllData(); S.tuckForm=null; toast('All data deleted.'); } catch(e) { console.error(e); toast('Error deleting. Try again.'); }
+      S.testBusy=null; render();
+    }},'Yes, delete everything'));
+    rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmWipe=false;render();}},'Cancel'));
+    box.appendChild(rr); body.appendChild(box); return;
+  }
+  const rr = div({class:'btn-side-row'});
+  rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{
+    S.testBusy='Loading test data — about 20 seconds...'; render();
+    try { await loadTestData(); S.tuckForm=null; toast('Test data loaded.'); } catch(e) { console.error(e); toast('Error loading test data.'); }
+    S.testBusy=null; render();
+  }},'Load Test Data'));
+  rr.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{S.confirmWipe=true;render();}},'Wipe All Data'));
+  body.appendChild(rr);
+}
+
+// ─── CAMP RUNS (pack-out / pack-down) ─────────────────
+// A camp run checks a batch of items out to one campsite in one go (status → In Camp),
+// then checks them back in at pack-down. Items past the expected-back date show Overdue.
+// Missing is an admin decision made in Edit Item. A run closes by itself once nothing is still out.
+async function loadRuns() {
+  const snap = await S.db.collection('campRuns').get();
+  S.campRuns = snap.docs.map(d => ({ ...d.data() }));
+  const t = x => x.createdAt && x.createdAt.toDate ? x.createdAt.toDate().getTime() : 0;
+  const rank = r => r.status==='open' ? 0 : r.status==='draft' ? 1 : 2;
+  S.campRuns.sort((a,b) => rank(a)-rank(b) || t(b)-t(a));
+}
+function runItems(run) { return (run.itemIds||[]).map(id => S.items.find(i => i.id===id)).filter(Boolean); }
+function stillOut(run, item) { return item.campRunId===run.runId && onRun(item); }
+// Equipment goes if it's Available. Consumables go unless they're In Use or Depleted.
+function packable(i) {
+  if (i.campRunId) return false;
+  if (i.kind==='Consumable') return !['In Use','Depleted'].includes(statusOf(i));
+  return (i.status||'Available')==='Available';
+}
+// An item saved into a draft run is held for it, so another run can't take it too
+function plannedIn(i, exceptRunId) { return (S.campRuns||[]).find(r => r.status==='draft' && r.runId!==exceptRunId && (r.itemIds||[]).includes(i.id)); }
+const dateInputVal = ts => { if (!ts) return ''; const d = new Date(tsMs(ts)); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+function notPackableWhy(i) {
+  if (onRun(i)) return `At camp with ${i.borrowedBy||i.campRunId}`;
+  return statusOf(i);
+}
+// TRANSPORT — set per item, for each leg: to camp and back from camp. Value: { mode:'Lorry'|'Drive', driver }
+const TRANSPORT = ['Lorry','Drive'];
+const LEGS = [['to','To camp'],['back','Back from camp']];
+const transportLabel = v => !v ? '' : typeof v==='string' ? v : !v.mode ? '' : v.mode==='Drive' ? `Drive · ${v.driver ? v.driver+'\'s car' : 'car not set'}` : v.mode;
+const runTrans = (run, id) => ((run && run.transport && typeof run.transport==='object') ? run.transport[id] : null) || {};
+const allDrivers = () => {
+  const out = [];
+  (S.campRuns||[]).forEach(r => { if (r.transport && typeof r.transport==='object') Object.values(r.transport).forEach(t => LEGS.forEach(([k]) => t && t[k] && t[k].driver && out.push(t[k].driver))); });
+  const f = S.runForm && S.runForm.trans; if (f) Object.values(f).forEach(v => v && v.driver && out.push(v.driver));
+  return [...new Set(out)];
+};
+function runTransSummary(run, leg) {
+  const counts = {};
+  (run.itemIds||[]).forEach(id => { const l = transportLabel(runTrans(run, id)[leg]) || 'Not set'; counts[l] = (counts[l]||0) + 1; });
+  return Object.entries(counts).map(([l,n]) => `${l} ×${n}`).join(', ');
+}
+
+// Batch editor: tick items, pick the leg + Lorry/Drive (+ whose car), apply to all ticked.
+// st = { sel:Set, leg, mode, driver }; value(item, leg) → current value; apply(ids, leg, val) saves.
+function transportEditor(items, legs, st, value, apply) {
+  const box = div({class:'trans-box'});
+  const draw = () => {
+    box.innerHTML = '';
+    const bar = div({class:'trans-bar'});
+    if (legs.length > 1) {
+      const seg = div({class:'seg'});
+      legs.forEach(([k,l]) => seg.appendChild(el('button',{class:'seg-btn'+(st.leg===k?' on':''),onclick:()=>{ st.leg=k; draw(); }},l)));
+      bar.appendChild(seg);
+    }
+    const ms = div({class:'seg'});
+    TRANSPORT.forEach(m => ms.appendChild(el('button',{class:'seg-btn'+(st.mode===m?' on':''),onclick:()=>{ st.mode=m; if (m!=='Drive') st.driver=''; draw(); }},m)));
+    bar.appendChild(ms);
+    if (st.mode==='Drive') { const w = div({class:'trans-car'}); w.appendChild(pickOrAdd(st.driver, allDrivers(), v=>st.driver=v, 'Whose car? e.g. Khai Ling')); bar.appendChild(w); }
+    bar.appendChild(el('button',{class:'btn-lift btn-lift-outline trans-apply',onclick:async()=>{
+      if (!st.sel.size) { toast('Tick the items first.'); return; }
+      if (!st.mode) { toast('Pick Lorry or Drive.'); return; }
+      if (st.mode==='Drive' && !(st.driver||'').trim()) { toast('Whose car?'); return; }
+      const val = { mode:st.mode, driver: st.mode==='Drive' ? st.driver.trim() : null };
+      await apply([...st.sel], st.leg, val);
+      st.sel = new Set(); draw();
+    }},`Apply to ${st.sel.size} ticked`));
+    box.appendChild(bar);
+
+    const head = div({class:'trans-row trans-head'});
+    const all = el('input',{type:'checkbox',class:'chk'}); all.checked = items.length>0 && items.every(i => st.sel.has(i.id));
+    all.onclick = e => { e.stopPropagation(); const on = !items.every(i => st.sel.has(i.id)); items.forEach(i => on ? st.sel.add(i.id) : st.sel.delete(i.id)); draw(); };
+    head.appendChild(all);
+    head.appendChild(div({class:'trans-name'},'Tick all'));
+    const hl = div({class:'trans-legs'}); legs.forEach(([,l]) => hl.appendChild(div({class:'trans-leg-h'},l))); head.appendChild(hl);
+    box.appendChild(head);
+    items.forEach(i => {
+      const r = div({class:'trans-row'+(st.sel.has(i.id)?' on':'')});
+      const cb = el('input',{type:'checkbox',class:'chk'}); cb.checked = st.sel.has(i.id);
+      const tog = () => { st.sel.has(i.id) ? st.sel.delete(i.id) : st.sel.add(i.id); draw(); };
+      cb.onclick = e => { e.stopPropagation(); tog(); }; r.onclick = tog;
+      r.appendChild(cb);
+      const nm = div({class:'trans-name'}); nm.appendChild(div({style:{fontWeight:'700'}},i.name||'—')); nm.appendChild(div({class:'pick-meta'},i.id)); r.appendChild(nm);
+      const lg = div({class:'trans-legs'});
+      legs.forEach(([k,l]) => { const v = transportLabel(value(i, k)); const ch = div({class:'trans-chip'+(v?'':' unset')}); ch.appendChild(el('span',{class:'trans-chip-l'},l+': ')); ch.appendChild(document.createTextNode(v||'Not set')); lg.appendChild(ch); });
+      r.appendChild(lg);
+      box.appendChild(r);
+    });
+  };
+  draw();
+  box.redraw = draw;
+  return box;
+}
+async function addReturned(runId, ids) {
+  const run = S.campRuns.find(r => r.runId===runId);
+  const merged = [...new Set([...((run&&run.returnedIds)||[]), ...ids])];
+  if (run) run.returnedIds = merged;
+  await S.db.collection('campRuns').doc(runId).set({ returnedIds: merged }, { merge:true });
+}
+async function maybeCloseRun(runId) {
+  if (!runId || S.items.some(i => i.campRunId===runId && onRun(i))) return false;
+  const upd = { status:'closed', closedAt:firebase.firestore.Timestamp.now() };
+  const run = S.campRuns.find(r => r.runId===runId); if (run) Object.assign(run, upd);
+  try { await S.db.collection('campRuns').doc(runId).set(upd, { merge:true }); } catch(e) { console.warn('close run', e); }
+  return true;
+}
+function runParts(run) {
+  const items = runItems(run), back = new Set(run.returnedIds||[]);
+  const out = items.filter(i => stillOut(run,i));
+  const missing = items.filter(i => !stillOut(run,i) && !back.has(i.id) && i.status==='Missing');
+  const returned = items.filter(i => !out.includes(i) && !missing.includes(i));
+  return { items, out, missing, returned };
+}
+const runOverdue = run => run.status==='open' && run.expectedReturn && Date.now() > tsMs(run.expectedReturn);
+function patchLocal(id, data) { const it = S.items.find(i => i.id===id); if (it) Object.assign(it, data); }
+
+// Commit writes in chunks (Firestore caps a batch at 500). At a campsite with no
+// signal a commit never resolves, so wait at most 5s and let Firestore sync later.
+async function commitOps(ops, soft) {
+  let queued = false;
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = S.db.batch();
+    ops.slice(i, i+400).forEach(op => op(b));
+    if (!soft) { await b.commit(); continue; }
+    await Promise.race([b.commit(), new Promise(r => setTimeout(() => { queued = true; r(); }, 5000))]);
+  }
+  return queued;
+}
+
+function openRun(run) {
+  S.confirmDelRun = false;
+  S.currentRun = run; S.runRetSel = new Set(); S.runRetLoc = ''; S.runPhotos = {}; S.runConsUsed = {}; S.confirmCloseRun = false;
+  go('run');
+}
+
+// LIST OF RUNS
+function pageRuns() {
+  const pg = div({});
+  pg.appendChild(hdr('Camp Runs', null, ()=>go('home')));
+  const body = div({class:'page'});
+  body.appendChild(el('p',{class:'sub',style:{marginTop:'0',lineHeight:'1.6'}},
+    'Pack everything going to a campsite in one go, then check it back in at pack-down. Anything not back by the expected date shows as Overdue. A run closes by itself once everything is back or marked Missing.'));
+  body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'24px'},onclick:()=>startRunWizard('new')},'+ New Camp Run'));
+
+  if (!S.campRuns.length) body.appendChild(el('p',{style:{color:'var(--gray)',textAlign:'center',padding:'30px 0'}},'No camp runs yet.'));
+  S.campRuns.forEach(run => {
+    if (run.status==='draft') {
+      const card = div({class:'order-card draft-card',style:{cursor:'pointer'},onclick:()=>startRunWizard('draft', run)});
+      const top = div({class:'order-top'});
+      top.appendChild(el('span',{class:'order-id'},run.runId));
+      top.appendChild(el('span',{class:'badge b-booth'},run.camp||'—'));
+      top.appendChild(el('span',{class:'badge b-cancelled'},'Draft'));
+      card.appendChild(top);
+      card.appendChild(div({class:'card-name'},run.name||'Untitled draft'));
+      const n = (run.itemIds||[]).length;
+      card.appendChild(div({class:'order-meta'},`Not packed yet · ${n} item${n===1?'':'s'} planned${run.expectedReturn?' · back by '+fmtDate(run.expectedReturn):''} · tap to keep planning`));
+      body.appendChild(card);
+      return;
+    }
+    const p = runParts(run), out = p.out.length;
+    const card = div({class:'order-card',style:{cursor:'pointer'},onclick:()=>openRun(run)});
+    const top = div({class:'order-top'});
+    top.appendChild(el('span',{class:'order-id'},run.runId));
+    top.appendChild(el('span',{class:'badge b-booth'},run.camp||'—'));
+    top.appendChild(el('span',{class:'badge '+(runOverdue(run)?'b-overdue':run.status==='open'?'b-pending':'b-fulfilled')},runOverdue(run)?'Overdue':run.status==='open'?'At Camp':'Closed'));
+    card.appendChild(top);
+    card.appendChild(div({class:'card-name'},run.name||'—'));
+    const n = (run.itemIds||[]).length;
+    card.appendChild(div({class:'order-meta'},`Packed ${fmtDate(run.createdAt)}${run.expectedReturn?' · back by '+fmtDate(run.expectedReturn):''} · ${n} item${n===1?'':'s'} · `+
+      (out ? `${out} still out` : 'all back') + (p.missing.length ? ` · ${p.missing.length} missing` : '')));
+    if (run.lead) card.appendChild(div({class:'order-meta'},`In charge: ${run.lead}${run.contact?' · '+run.contact:''}`));
+    if (run.transport && typeof run.transport==='object') card.appendChild(div({class:'order-meta'},`To camp: ${runTransSummary(run,'to')}`));
+    body.appendChild(card);
+  });
+  pg.appendChild(body); return pg;
+}
+
+// NEW RUN / DRAFT / ADD ITEMS — a short wizard: 1 Items → 2 Transport → 3 Details.
+// mode 'new' and 'draft' can be saved as a draft at any step and picked up later;
+// mode 'add' adds more items to a run that's already at camp (Items → Transport → Add to Run).
+function startRunWizard(mode, run) {
+  if (mode==='draft') {
+    const trans = {};
+    Object.entries((run.transport && typeof run.transport==='object') ? run.transport : {}).forEach(([k,v]) => { if (v && v.to) trans[k] = v.to; });
+    S.runForm = { mode, runId:run.runId, name:run.name||'', camp:run.camp||CAMPS[0], lead:run.lead||'', contact:run.contact||'',
+      returnDate:dateInputVal(run.expectedReturn), trans, createdAt:run.createdAt||null };
+    S.runSel = new Set((run.itemIds||[]).filter(id => S.items.some(i => i.id===id)));
+  } else if (mode==='add') {
+    S.runForm = { mode, runId:run.runId, run, trans:{} };
+    S.runSel = new Set();
+  } else {
+    S.runForm = { mode:'new', runId:null, name:'', camp:CAMPS[0], lead:'', contact:'', returnDate:'', trans:{} };
+    S.runSel = new Set();
+  }
+  S.runStep = 1; S.runSearch = ''; S.confirmDelDraft = false;
+  S.transNew = { sel:new Set(), leg:'to', mode:'', driver:'' };
+  go('run-new');
+}
+
+function pageRunNew() {
+  const f = S.runForm;
+  if (!f) { go('runs'); return div({}); }
+  const adding = f.mode==='add';
+  const steps = adding ? ['Items','Transport'] : ['Items','Transport','Details'];
+  if (!S.runStep || S.runStep > steps.length) S.runStep = 1;
+  const step = S.runStep, last = step===steps.length;
+  const pg = div({});
+  const title = adding ? `Add to ${f.run.name||f.runId}` : f.mode==='draft' ? `Draft · ${f.runId}` : 'New Camp Run';
+  pg.appendChild(hdr(title, null, ()=>{ if (adding) openRun(f.run); else go('runs'); }));
+  const body = div({class:'page'});
+
+  // step indicator — tap a step to jump to it
+  const sp = div({class:'stepper'});
+  steps.forEach((s, i) => {
+    const n = i+1;
+    sp.appendChild(el('button',{class:'step'+(n===step?' on':'')+(n<step?' done':''),onclick:()=>{ S.runStep = n; rerenderKeepScroll(); }},
+      `${n}. ${s}${n===1 && S.runSel.size ? ` (${S.runSel.size})` : ''}`));
+  });
+  body.appendChild(sp);
+
+  if (step===1) {
+    const head = div({style:{display:'flex',alignItems:'baseline',justifyContent:'space-between',gap:'10px',flexWrap:'wrap',marginBottom:'6px'}});
+    head.appendChild(el('div',{class:'section-title',style:{marginBottom:'0'}}, adding ? 'What else is going?' : 'What\'s going?'));
+    const countEl = el('span',{class:'pick-count'},`${S.runSel.size} selected`);
+    head.appendChild(countEl);
+    body.appendChild(head);
+    body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},
+      'Tap to select. Equipment must be Available; consumables can go unless they\'re In Use or Depleted. Greyed-out items can\'t go right now.'));
+    const si = el('input',{type:'text',placeholder:'Search items...',class:'pick-search'});
+    si.value = S.runSearch;
+    body.appendChild(si);
+    const listWrap = div({class:'pick-grid'});
+    body.appendChild(listWrap);
+    const rebuild = () => {
+      listWrap.innerHTML = '';
+      const q = (S.runSearch||'').toLowerCase();
+      const okFor = i => packable(i) && !plannedIn(i, f.runId);
+      const items = S.items.filter(i => !q || [i.name,i.id,i.category,i.belongsTo,i.storageLocation].some(v=>v?.toLowerCase().includes(q)))
+        .sort((a,b) => (S.runSel.has(a.id)?0:okFor(a)?1:2)-(S.runSel.has(b.id)?0:okFor(b)?1:2));
+      if (!items.length) { listWrap.appendChild(el('p',{style:{color:'var(--gray)',fontSize:'14px',padding:'16px 0'}},'No matching items.')); return; }
+      items.forEach(i => {
+        const ok = okFor(i) || S.runSel.has(i.id);
+        const card = div({class:'pick-card'+(S.runSel.has(i.id)?' on':'')+(ok?'':' off')});
+        if (i.photoUrl) card.appendChild(el('img',{class:'pick-photo',src:i.photoUrl,alt:i.name,loading:'lazy'}));
+        else card.appendChild(div({class:'pick-photo pick-photo-ph'},'📦'));
+        card.appendChild(div({class:'pick-tick'},'✓'));
+        const info = div({class:'pick-info'});
+        info.appendChild(div({class:'pick-name'},i.name||'—'));
+        info.appendChild(div({class:'pick-meta'},[i.id, isCons(i)?'Consumable':null, i.belongsTo].filter(Boolean).join(' · ')));
+        const pl = plannedIn(i, f.runId);
+        if (!ok) info.appendChild(div({class:'pick-why'}, pl && packable(i) ? `Planned for ${pl.name||pl.runId}` : notPackableWhy(i)));
+        else if (isCons(i)) info.appendChild(div({class:'pick-meta'},statusOf(i)));
+        card.appendChild(info);
+        card.onclick = () => {
+          if (!ok) return;
+          if (S.runSel.has(i.id)) { S.runSel.delete(i.id); S.transNew.sel.delete(i.id); } else S.runSel.add(i.id);
+          card.classList.toggle('on', S.runSel.has(i.id)); countEl.textContent = `${S.runSel.size} selected`;
+          const st = sp.firstChild; if (st) st.textContent = `1. Items${S.runSel.size ? ` (${S.runSel.size})` : ''}`;
+        };
+        listWrap.appendChild(card);
+      });
+    };
+    si.oninput = e => { S.runSearch = e.target.value; rebuild(); };
+    rebuild();
+  }
+
+  if (step===2) {
+    const sel = S.items.filter(i => S.runSel.has(i.id));
+    body.appendChild(el('div',{class:'section-title'},'How is each item getting to camp?'));
+    if (!sel.length) body.appendChild(el('p',{class:'sub'},'Pick some items first (step 1).'));
+    else {
+      body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},'Tick items, choose Lorry or Drive, then Apply. How they come back can be set later, from the run page.'));
+      body.appendChild(transportEditor(sel, [['to','To camp']], S.transNew, i => f.trans[i.id], async (ids, leg, val) => { ids.forEach(id => f.trans[id] = val); }));
+    }
+  }
+
+  if (step===3) {
+    body.appendChild(el('div',{class:'section-title'},'Run details'));
+    const fg = div({class:'form-grid'});
+    fg.appendChild(field('Campsite', sel(f.camp, CAMPS, v=>{ f.camp=v; })));
+    fg.appendChild(field('Run Name', inp('text', f.name, `e.g. ${CAMPS[0]} ${new Date().getFullYear()}`, v=>f.name=v)));
+    fg.appendChild(field('Person In Charge', inp('text', f.lead, '', v=>f.lead=v)));
+    const tel = el('input',{type:'tel',placeholder:'01XXXXXXXX'}); tel.value = f.contact; tel.oninput = e=>f.contact=e.target.value;
+    fg.appendChild(field('Contact Number', tel));
+    const d = el('input',{type:'date'}); d.value = f.returnDate; d.oninput = e=>f.returnDate=e.target.value;
+    fg.appendChild(field('Expected Back By', d));
+    body.appendChild(fg);
+  }
+
+  // footer: Back · Save Draft · Next / final action
+  const nav = div({class:'wizard-nav'});
+  if (step>1) nav.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ S.runStep = step-1; render(); window.scrollTo(0,0); }},'‹ Back'));
+  else nav.appendChild(div({}));
+  const right = div({class:'wizard-right'});
+  if (S.loading) right.appendChild(div({class:'loading-pg',style:{padding:'0'}},div({class:'spinner'})));
+  else {
+    if (!adding) right.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>doRunSaveDraft()},'Save Draft'));
+    if (!last) right.appendChild(el('button',{class:'btn-lift btn-lift-outline wizard-next',onclick:()=>{
+      if (step===1 && !S.runSel.size) { toast('Pick at least one item.'); return; }
+      S.runStep = step+1; render(); window.scrollTo(0,0);
+    }},`Next: ${steps[step]} ›`));
+    else right.appendChild(el('button',{class:'btn-lift btn-lift-outline wizard-next',onclick:()=> adding ? doRunAdd() : doRunCreate()}, adding ? 'Add to Run' : 'Check Out to Camp'));
+  }
+  nav.appendChild(right);
+  body.appendChild(nav);
+
+  if (f.mode==='draft' && step===3 && !S.loading) {
+    if (!S.confirmDelDraft) body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginTop:'28px'},onclick:()=>{ S.confirmDelDraft=true; rerenderKeepScroll(); }},'Delete Draft'));
+    else {
+      body.appendChild(div({class:'alert al-red',style:{marginTop:'28px'}},'Delete this draft? Nothing has been packed, so no items change.'));
+      const r = div({style:{display:'flex',gap:'10px'}});
+      r.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>{ S.confirmDelDraft=false; rerenderKeepScroll(); }},'Keep'));
+      r.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>doRunDeleteDraft()},'Yes, Delete'));
+      body.appendChild(r);
+    }
+  }
+  pg.appendChild(body); return pg;
+}
+
+function runLogDoc(runId, id, it, info, now, retTs, transTo) {
+  return {
+    logId:`${runId}-${id}`, itemId:id, itemName:it.name||'', borrowedBy:info.name, contact:info.contact||'',
+    reason:`Camp run ${runId} (${info.camp}) · in charge: ${info.lead}`, lead:info.lead, camp:info.camp,
+    borrowDate:now, expectedReturn:retTs, actualReturn:null, returnLocation:null,
+    loggedBy:'Camp Run', campRunId:runId, transportTo: transTo || null, transportBack: null
+  };
+}
+
+async function doRunSaveDraft() {
+  const f = S.runForm;
+  if (!f.name.trim()) { S.runStep = 3; render(); toast('Give this run a name so you can find the draft later.'); return; }
+  S.loading = true; render();
+  try {
+    const runId = f.runId || await nextId('runs');
+    const now = firebase.firestore.Timestamp.now();
+    const ids = [...S.runSel];
+    const transport = {}; ids.forEach(id => { if (f.trans[id]) transport[id] = { to: f.trans[id] }; });
+    await commitOps([b => b.set(S.db.collection('campRuns').doc(runId), {
+      runId, name:f.name.trim(), camp:f.camp, lead:(f.lead||'').trim(), contact:(f.contact||'').trim(),
+      expectedReturn: f.returnDate ? firebase.firestore.Timestamp.fromDate(new Date(f.returnDate+'T23:59:00')) : null,
+      itemIds:ids, returnedIds:[], transport, status:'draft', createdAt: f.createdAt || now, updatedAt: now, closedAt:null
+    })], true);
+    await loadRuns();
+    S.runForm = null; S.runSel = null; S.transNew = null;
+    toast(`Draft saved — ${ids.length} item${ids.length===1?'':'s'} planned. Tap it in Camp Runs to keep going.`, 3500);
+    S.page = 'runs';
+  } catch(e) { console.error(e); toast('Could not save the draft. Try again.'); }
+  S.loading = false; render();
+}
+
+async function doRunDeleteDraft() {
+  const f = S.runForm;
+  try {
+    await commitOps([b => b.delete(S.db.collection('campRuns').doc(f.runId))], true);
+    await loadRuns();
+    S.runForm = null; S.runSel = null; S.confirmDelDraft = false;
+    toast('Draft deleted.'); go('runs');
+  } catch(e) { console.error(e); toast('Could not delete. Try again.'); }
+}
+
+async function doRunCreate() {
+  const f = S.runForm;
+  if (!f.name.trim()) { toast('Give this run a name.'); return; }
+  if (!f.lead.trim()) { toast('Who is in charge of this run?'); return; }
+  if (!f.returnDate) { toast('When is it all expected back?'); return; }
+  if (!S.runSel.size) { S.runStep = 1; render(); toast('Pick at least one item.'); return; }
+  const unset = [...S.runSel].filter(id => !(f.trans||{})[id]);
+  if (unset.length) { S.runStep = 2; render(); toast(`Set how ${unset.length} item${unset.length===1?' is':'s are'} getting to camp — Lorry or Drive.`, 3500); return; }
+  const blocked = [...S.runSel].filter(id => { const it = S.items.find(i=>i.id===id); return !it || !packable(it); });
+  if (blocked.length) { S.runStep = 1; render(); toast(`${blocked.length} item${blocked.length===1?' is':'s are'} no longer available — untick ${blocked.length===1?'it':'them'} first.`, 4000); return; }
+  S.loading = true; render();
+  try {
+    const runId = f.runId || await nextId('runs');
+    const now = firebase.firestore.Timestamp.now();
+    const retTs = firebase.firestore.Timestamp.fromDate(new Date(f.returnDate+'T23:59:00'));
+    const ids = [...S.runSel];
+    const info = { name:f.name.trim(), camp:f.camp, lead:f.lead.trim(), contact:f.contact.trim() };
+    const ops = [], transport = {};
+    ids.forEach(id => {
+      const it = S.items.find(i=>i.id===id), logId = `${runId}-${id}`;
+      ops.push(b => b.set(S.db.collection('borrowLogs').doc(logId), runLogDoc(runId, id, it, info, now, retTs, f.trans[id])));
+      transport[id] = { to: f.trans[id] };
+      ops.push(b => b.set(S.db.collection('items').doc(id), {
+        status: it.kind==='Consumable' ? 'In Use' : 'In Camp', borrowedBy:info.name, borrowDate:now, expectedReturn:retTs, activeLogId:logId, campRunId:runId
+      }, { merge:true }));
+    });
+    ops.push(b => b.set(S.db.collection('campRuns').doc(runId), {
+      runId, name:info.name, camp:f.camp, lead:info.lead, contact:info.contact, transport,
+      itemIds:ids, returnedIds:[], status:'open', createdAt:now, expectedReturn:retTs, closedAt:null
+    }));
+    await commitOps(ops, false);
+    S.items = await loadItems();
+    await loadRuns();
+    S.runForm = null; S.runSel = null; S.transNew = null;
+    toast(`${runId}: ${ids.length} item${ids.length===1?'':'s'} checked out to ${f.camp}.`);
+    S.page = 'runs';
+  } catch(e) { console.error(e); toast('Error creating run. Try again.'); }
+  S.loading = false; render();
+}
+
+// Add more items to a run that's already at camp
+async function doRunAdd() {
+  const f = S.runForm, run = f.run;
+  if (!S.runSel.size) { S.runStep = 1; render(); toast('Pick at least one item.'); return; }
+  const unset = [...S.runSel].filter(id => !f.trans[id]);
+  if (unset.length) { S.runStep = 2; render(); toast(`Set how ${unset.length} item${unset.length===1?' is':'s are'} getting to camp — Lorry or Drive.`, 3500); return; }
+  S.loading = true; render();
+  try {
+    const now = firebase.firestore.Timestamp.now();
+    const ids = [...S.runSel].filter(id => { const it = S.items.find(i=>i.id===id); return it && packable(it); });
+    const info = { name:run.name||run.runId, camp:run.camp, lead:run.lead||'', contact:run.contact||'' };
+    const ops = [], transport = {};
+    ids.forEach(id => {
+      const it = S.items.find(i=>i.id===id), logId = `${run.runId}-${id}`;
+      ops.push(b => b.set(S.db.collection('borrowLogs').doc(logId), runLogDoc(run.runId, id, it, info, now, run.expectedReturn||null, f.trans[id])));
+      transport[id] = { to: f.trans[id] };
+      ops.push(b => b.set(S.db.collection('items').doc(id), {
+        status: it.kind==='Consumable' ? 'In Use' : 'In Camp', borrowedBy:info.name, borrowDate:now, expectedReturn:run.expectedReturn||null, activeLogId:logId, campRunId:run.runId
+      }, { merge:true }));
+    });
+    const itemIds = [...new Set([...(run.itemIds||[]), ...ids])];
+    ops.push(b => b.set(S.db.collection('campRuns').doc(run.runId), { itemIds, transport }, { merge:true }));
+    await commitOps(ops, false);
+    S.items = await loadItems();
+    await loadRuns();
+    S.runForm = null; S.runSel = null; S.transNew = null;
+    toast(`Added ${ids.length} item${ids.length===1?'':'s'} to ${run.runId}.`);
+    S.loading = false;
+    openRun(S.campRuns.find(r => r.runId===run.runId) || run);
+    return;
+  } catch(e) { console.error(e); toast('Could not add items. Try again.'); }
+  S.loading = false; render();
+}
+
+// Edit a run's details after it's gone out
+function startRunEdit(run) {
+  S.runEdit = { run, name:run.name||'', camp:run.camp||CAMPS[0], lead:run.lead||'', contact:run.contact||'', returnDate:dateInputVal(run.expectedReturn) };
+  go('run-edit');
+}
+function pageRunEdit() {
+  const f = S.runEdit;
+  if (!f) { go('runs'); return div({}); }
+  const pg = div({});
+  pg.appendChild(hdr(`Edit ${f.run.runId}`, null, ()=>openRun(f.run)));
+  const body = div({class:'page page-narrow'});
+  body.appendChild(field('Campsite', sel(f.camp, CAMPS, v=>{ f.camp=v; })));
+  body.appendChild(field('Run Name', inp('text', f.name, '', v=>f.name=v)));
+  body.appendChild(field('Person In Charge', inp('text', f.lead, '', v=>f.lead=v)));
+  const tel = el('input',{type:'tel',placeholder:'01XXXXXXXX'}); tel.value = f.contact; tel.oninput = e=>f.contact=e.target.value;
+  body.appendChild(field('Contact Number', tel));
+  const d = el('input',{type:'date'}); d.value = f.returnDate; d.oninput = e=>f.returnDate=e.target.value;
+  body.appendChild(field('Expected Back By', d));
+  body.appendChild(el('p',{class:'sub'},'Changes apply to every item on this run. Transport is edited on the run page.'));
+  if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doRunEditSave()},'Save Changes'));
+  pg.appendChild(body); return pg;
+}
+async function doRunEditSave() {
+  const f = S.runEdit, run = f.run;
+  if (!f.name.trim()) { toast('Give this run a name.'); return; }
+  if (!f.lead.trim()) { toast('Who is in charge of this run?'); return; }
+  if (!f.returnDate) { toast('When is it all expected back?'); return; }
+  S.loading = true; render();
+  try {
+    const retTs = firebase.firestore.Timestamp.fromDate(new Date(f.returnDate+'T23:59:00'));
+    const upd = { name:f.name.trim(), camp:f.camp, lead:f.lead.trim(), contact:f.contact.trim(), expectedReturn:retTs };
+    const ops = [b => b.set(S.db.collection('campRuns').doc(run.runId), upd, { merge:true })];
+    (run.itemIds||[]).forEach(id => {
+      ops.push(b => b.set(S.db.collection('borrowLogs').doc(`${run.runId}-${id}`), {
+        borrowedBy:upd.name, camp:upd.camp, lead:upd.lead, contact:upd.contact, expectedReturn:retTs,
+        reason:`Camp run ${run.runId} (${upd.camp}) · in charge: ${upd.lead}`
+      }, { merge:true }));
+      const it = S.items.find(i => i.id===id);
+      if (it && stillOut(run, it)) { ops.push(b => b.set(S.db.collection('items').doc(id), { borrowedBy:upd.name, expectedReturn:retTs }, { merge:true })); patchLocal(id, { borrowedBy:upd.name, expectedReturn:retTs }); }
+    });
+    const queued = await commitOps(ops, true);
+    Object.assign(run, upd);
+    await loadRuns();
+    S.runEdit = null;
+    toast(queued ? 'Saved on this device — it will sync when there\'s signal.' : 'Run updated.');
+    S.loading = false;
+    openRun(S.campRuns.find(r => r.runId===run.runId) || run);
+    return;
+  } catch(e) { console.error(e); toast('Could not save. Try again.'); }
+  S.loading = false; render();
+}
+
+// RUN DETAIL — pack-down
+function pageRun() {
+  const run = S.currentRun;
+  if (!run) { go('runs'); return div({}); }
+  const pg = div({});
+  pg.appendChild(hdr(run.runId, null, ()=>go('runs')));
+  const body = div({class:'page page-narrow'});
+
+  body.appendChild(el('h2',{style:{fontSize:'24px',fontWeight:'800',marginBottom:'6px'}},run.name||'—'));
+  body.appendChild(div({class:'order-meta'},`${run.camp||'—'} · In charge: ${run.lead||'—'}${run.contact?' · '+run.contact:''}`));
+  body.appendChild(div({class:'order-meta',style:{marginBottom:'18px'}},
+    `Packed ${fmtDate(run.createdAt)}`+(run.expectedReturn?` · Expected back ${fmtDate(run.expectedReturn)}`:'')+
+    (run.closedAt?` · Closed ${fmtDate(run.closedAt)}`:'')));
+  if (run.status==='open') {
+    const ar = div({class:'run-actions',style:{margin:'-6px 0 18px'}});
+    ar.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>startRunEdit(run)},'Edit Details'));
+    ar.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>startRunWizard('add', run)},'+ Add Items'));
+    body.appendChild(ar);
+  }
+  if (!S.confirmDelRun) body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',margin:'-8px 0 18px'},onclick:()=>{ S.confirmDelRun=true; rerenderKeepScroll(); }},'Delete Run'));
+  else {
+    body.appendChild(div({class:'alert al-red'},'Delete this run and its camp run history? Anything still out goes back to its home location as Available (consumables as Restocked). This can\'t be undone.'));
+    const dr = div({style:{display:'flex',gap:'10px',marginBottom:'18px'}});
+    dr.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>{ S.confirmDelRun=false; rerenderKeepScroll(); }},'Keep'));
+    dr.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{flex:'1'},onclick:()=>doRunDelete(run)},'Yes, Delete Run'));
+    body.appendChild(dr);
+  }
+
+  const { items, out, missing, returned: back } = runParts(run);
+  if (runOverdue(run)) body.appendChild(div({class:'alert al-red'},`Overdue — this run was due back ${fmtDate(run.expectedReturn)}.`));
+
+  const sb = div({class:'stat-box'});
+  [[items.length,'Packed',''],[out.length,'Still Out',out.length?'amber':''],[back.length,'Back',''],[missing.length,'Missing',missing.length?'red':'']]
+    .forEach(([n,lbl,cls]) => { const s = div({class:'stat'}); s.appendChild(el('div',{class:'stat-n '+cls},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s); });
+  body.appendChild(sb);
+
+  const row = (i, chk, note, noteCol) => {
+    const r = div({class:'cart-line',style:{cursor:chk?'pointer':'default'}});
+    if (chk) r.appendChild(chk);
+    if (i.photoUrl) r.appendChild(el('img',{src:i.photoUrl,alt:i.name,loading:'lazy'}));
+    const info = div({class:'cart-line-info'});
+    info.appendChild(div({class:'cart-line-name'},i.name||'—'));
+    info.appendChild(div({class:'cart-line-price'},[i.id, isCons(i)?'Consumable':null, i.belongsTo].filter(Boolean).join(' · ')));
+    if (i.storageLocation) info.appendChild(div({class:'cart-line-price'},'Home: '+i.storageLocation));
+    r.appendChild(info);
+    if (note) r.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:noteCol,whiteSpace:'nowrap'}},note));
+    return r;
+  };
+
+  if (out.length) {
+    const head = div({style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px',marginBottom:'10px',flexWrap:'wrap'}});
+    head.appendChild(el('div',{class:'section-title',style:{marginBottom:'0'}},'Tick what\'s back'));
+    const countEl = el('span',{style:{fontSize:'13px',color:'var(--gray)',fontWeight:'700'}},`${S.runRetSel.size} ticked`);
+    head.appendChild(countEl);
+    body.appendChild(head);
+    body.appendChild(field('Putting them back at', pickOrAdd(S.runRetLoc, allLocations(), v=>{ S.runRetLoc=v; updatePutAt(); }, 'e.g. Store Room – Shelf A')));
+    body.appendChild(el('p',{style:{fontSize:'12px',color:'var(--gray)',margin:'-6px 0 14px',lineHeight:'1.6'}},
+      'Leave it on "— Select —" to put each item back at its own home location. Every ticked item needs a photo taken where you put it back.'));
+
+    const cam = document.getElementById('cam-input');
+    cam.multiple = false;
+    out.forEach(i => {
+      const ticked = S.runRetSel.has(i.id);
+      const chk = el('input',{type:'checkbox',class:'chk'});
+      chk.checked = ticked;
+      const toggle = () => { if (ticked) S.runRetSel.delete(i.id); else S.runRetSel.add(i.id); rerenderKeepScroll(); };
+      chk.onclick = e => { e.stopPropagation(); toggle(); };
+      const r = row(i, chk, isOverdue(i)?'Overdue':'', 'var(--red)');
+      r.onclick = toggle;
+      body.appendChild(r);
+      if (ticked) {
+        const ph = S.runPhotos[i.id];
+        const usedUp = isCons(i) && S.runConsUsed[i.id];
+        const strip = div({class:'putback-row'});
+        if (isCons(i)) {
+          const seg = div({class:'seg'});
+          [['Leftover',false],['Used up',true]].forEach(([t,v]) => seg.appendChild(el('button',{class:'seg-btn'+(!!usedUp===v?' on':''),onclick:e=>{ e.stopPropagation(); S.runConsUsed[i.id]=v; rerenderKeepScroll(); }},t)));
+          strip.appendChild(seg);
+        }
+        if (usedUp) {
+          strip.appendChild(el('div',{class:'putback-where'},'Used up at camp — it\'ll be marked Depleted. No photo needed.'));
+        } else {
+          const where = (S.runRetLoc||'').trim() || i.storageLocation || '—';
+          const w = div({class:'putback-where'});
+          w.appendChild(el('span',{class:'putback-label'},'Put it back at'));
+          w.appendChild(el('strong',{'data-putat':i.id},'📍 '+where));
+          w.appendChild(el('span',{class:'putback-note','data-homenote':i.id},''));
+          w.appendChild(el('span',{class:'putback-note'},`Take the photo there, showing it in place.`));
+          strip.appendChild(w);
+          const act = div({class:'putback-act'});
+          if (ph) {
+            const im = el('img',{src:'data:image/jpeg;base64,'+ph,alt:'Put-back photo',class:'putback-thumb'});
+            im.onclick = () => showPhoto(im.src);
+            act.appendChild(im);
+          }
+          act.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{padding:'8px 14px',fontSize:'13px'},onclick:()=>{
+            cam.onchange = async e => { const f = e.target.files[0]; if (!f) return; cam.value=''; S.runPhotos[i.id] = await resizeImg(f); rerenderKeepScroll(); };
+            cam.click();
+          }}, ph ? 'Retake' : '📷 Photo'));
+          strip.appendChild(act);
+        }
+        body.appendChild(strip);
+      }
+    });
+    setTimeout(updatePutAt);
+    body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{padding:'8px 16px',fontSize:'13px',margin:'12px 0 18px'},onclick:()=>{
+      const all = S.runRetSel.size < out.length;
+      out.forEach(i => all ? S.runRetSel.add(i.id) : S.runRetSel.delete(i.id));
+      rerenderKeepScroll();
+    }},'Tick / Untick All'));
+
+    if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'}),el('p',{},'Saving...')));
+    else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doRunCheckIn()},'Check In Ticked Items'));
+    body.appendChild(el('p',{style:{fontSize:'12px',color:'var(--gray)',marginTop:'8px',lineHeight:'1.6'}},
+      'Check things in as they come back. Lost something? Open the item, tap Edit and set it to Missing. Once nothing is still out, the run closes by itself.'));
+  } else {
+    body.appendChild(div({class:'alert al-green'},'Nothing from this run is still out.'));
+  }
+
+  // Transport plan for every item on the run — batch edit either leg
+  if (items.length) {
+    body.appendChild(div({class:'divider'}));
+    body.appendChild(el('div',{class:'section-title'},'Transport'));
+    body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},'Tick items, pick To camp or Back from camp, choose Lorry or Drive, then Apply.'));
+    if (!S.transRun || S.transRun.runId!==run.runId) S.transRun = { runId:run.runId, sel:new Set(), leg:'back', mode:'', driver:'' };
+    body.appendChild(transportEditor(items, LEGS, S.transRun, (i, leg) => runTrans(run, i.id)[leg], (ids, leg, val) => saveRunTransport(run, ids, leg, val)));
+  }
+
+  if (missing.length) {
+    body.appendChild(div({class:'divider'}));
+    body.appendChild(el('div',{class:'section-title'},`Missing (${missing.length})`));
+    missing.forEach(i => { const r = row(i, null, i.status==='Missing'?'Missing':'Found', i.status==='Missing'?'var(--red)':'var(--green)'); r.style.cursor='pointer'; r.onclick=navToItem(i); body.appendChild(r); });
+  }
+  if (back.length) {
+    body.appendChild(div({class:'divider'}));
+    body.appendChild(el('div',{class:'section-title'},`Back (${back.length})`));
+    back.forEach(i => { const r = row(i, null, isCons(i)&&i.status==='Depleted'?'Used up':'✓ Back', isCons(i)&&i.status==='Depleted'?'var(--gray)':'var(--green)'); r.style.cursor='pointer'; r.onclick=navToItem(i); body.appendChild(r); });
+  }
+
+  pg.appendChild(body); return pg;
+}
+
+async function doRunDelete(run) {
+  const ops = [];
+  (run.itemIds||[]).forEach(id => {
+    ops.push(b => b.delete(S.db.collection('borrowLogs').doc(`${run.runId}-${id}`)));
+    const it = S.items.find(i => i.id===id);
+    if (it && it.campRunId===run.runId) {
+      const upd = { status: isCons(it) ? 'Restocked' : 'Available', borrowedBy:null, borrowDate:null, expectedReturn:null, activeLogId:null, campRunId:null };
+      ops.push(b => b.set(S.db.collection('items').doc(id), upd, { merge:true })); patchLocal(id, upd);
+    }
+  });
+  ops.push(b => b.delete(S.db.collection('campRuns').doc(run.runId)));
+  try {
+    await commitOps(ops, true);
+    S.confirmDelRun = false; S.currentRun = null;
+    await loadRuns(); toast(`${run.runId} deleted.`); go('runs');
+  } catch(e) { console.error(e); toast('Could not delete. Try again.'); }
+}
+
+async function saveRunTransport(run, ids, leg, val) {
+  const ops = [], tr = {};
+  ids.forEach(id => {
+    tr[id] = { [leg]: val };
+    const logId = `${run.runId}-${id}`;
+    ops.push(b => b.set(S.db.collection('borrowLogs').doc(logId), { [leg==='to'?'transportTo':'transportBack']: val }, { merge:true }));
+  });
+  ops.push(b => b.set(S.db.collection('campRuns').doc(run.runId), { transport: tr }, { merge:true }));
+  run.transport = (run.transport && typeof run.transport==='object') ? run.transport : {};
+  ids.forEach(id => { run.transport[id] = { ...(run.transport[id]||{}), [leg]: val }; });
+  try {
+    const queued = await commitOps(ops, true);
+    toast(queued ? 'Saved on this device — it will sync when there\'s signal.' : `Transport set for ${ids.length} item${ids.length===1?'':'s'}.`);
+  } catch(e) { console.error(e); toast('Could not save transport. Try again.'); }
+}
+
+// Live-update where each ticked item goes as the "Putting them back at" choice changes (no re-render, so typing isn't interrupted)
+function updatePutAt() {
+  const loc = (S.runRetLoc||'').trim();
+  document.querySelectorAll('[data-putat]').forEach(e => { const it = S.items.find(x => x.id===e.dataset.putat); e.textContent = '📍 ' + (loc || (it && it.storageLocation) || '—'); });
+  document.querySelectorAll('[data-homenote]').forEach(e => {
+    const it = S.items.find(x => x.id===e.dataset.homenote), home = it && it.storageLocation;
+    const moving = loc && home && loc!==home;
+    e.textContent = moving ? `Its home is ${home} — this becomes its new home.` : '';
+    e.style.display = moving ? '' : 'none';
+  });
+}
+
+async function doRunCheckIn() {
+  const run = S.currentRun;
+  const out = runItems(run).filter(i => stillOut(run,i));
+  const ids = [...S.runRetSel].filter(id => out.some(i=>i.id===id));
+  if (!ids.length) { toast('Tick the items that are back.'); return; }
+  S.runConsUsed = S.runConsUsed || {};
+  const usedUp = id => { const it = S.items.find(i=>i.id===id); return !!(it && isCons(it) && S.runConsUsed[id]); };
+  const noPhoto = ids.filter(id => !usedUp(id) && !S.runPhotos[id]);
+  if (noPhoto.length) { toast(`Take a photo of each item where you put it back — ${noPhoto.length} still need one.`, 3500); return; }
+  const loc = (S.runRetLoc||'').trim();
+  S.loading = true; render();
+  try {
+    const now = firebase.firestore.Timestamp.now();
+    const ops = [];
+    ids.forEach(id => {
+      const it = S.items.find(i=>i.id===id);
+      const logId = it.activeLogId; // capture now: patchLocal below clears it before the batch runs
+      const clear = { borrowedBy:null, borrowDate:null, expectedReturn:null, activeLogId:null, campRunId:null };
+      let upd;
+      if (usedUp(id)) {
+        if (logId) ops.push(b => b.set(S.db.collection('borrowLogs').doc(logId), { actualReturn:now, usedUp:true }, { merge:true }));
+        upd = { ...clear, status:'Depleted' };
+      } else {
+        const putAt = loc || it.storageLocation || '';
+        const photo = 'data:image/jpeg;base64,' + S.runPhotos[id];
+        if (logId) ops.push(b => b.set(S.db.collection('borrowLogs').doc(logId), { actualReturn:now, returnLocation:putAt, returnPhotoUrl:photo }, { merge:true }));
+        upd = { ...clear, status: isCons(it) ? 'Leftover from last camp' : 'Available', storageLocation:putAt };
+      }
+      ops.push(b => b.set(S.db.collection('items').doc(id), upd, { merge:true }));
+      patchLocal(id, upd);
+    });
+    const returnedIds = [...new Set([...(run.returnedIds||[]), ...ids])];
+    const closing = !S.items.some(i => i.campRunId===run.runId && onRun(i));
+    const runUpd = closing ? { returnedIds, status:'closed', closedAt:now } : { returnedIds };
+    ops.push(b => b.set(S.db.collection('campRuns').doc(run.runId), runUpd, { merge:true }));
+    Object.assign(run, runUpd);
+    const queued = await commitOps(ops, true);
+    S.runRetSel = new Set(); S.runPhotos = {}; S.runConsUsed = {};
+    if (queued) toast('Saved on this device — it will sync when there\'s signal.', 4000);
+    else toast(`${ids.length} item${ids.length===1?'':'s'} checked in.${closing?' Everything\'s back — run closed.':''}`);
+  } catch(e) { console.error(e); toast('Error saving. Try again.'); }
+  S.loading = false; render();
+}
+
+// PIN
+function pagePin() {
+  const pg = div({style:{minHeight:'100vh',position:'relative'}});
+
+  // Home icon top-right
+  const homeBtn = el('button', {
+    onclick: ()=>{S.pendingFn=null;S.pinInput='';goWelcome();},
+    style:{position:'absolute',top:'24px',right:'28px',background:'none',border:'none',
+      fontSize:'22px',cursor:'pointer',color:'var(--gray)',lineHeight:'1',padding:'4px',
+      borderRadius:'6px',transition:'color .15s'}
+  }, '⌂');
+  homeBtn.onmouseenter = () => homeBtn.style.color = 'var(--navy)';
+  homeBtn.onmouseleave = () => homeBtn.style.color = 'var(--gray)';
+  pg.appendChild(homeBtn);
+
+  // Centered content
+  const wrap = div({style:{
+    minHeight:'100vh',display:'flex',flexDirection:'column',
+    alignItems:'center',justifyContent:'center',padding:'40px 20px'
+  }});
+
+  wrap.appendChild(el('p',{style:{fontSize:'17px',color:'var(--gray)',marginBottom:'36px',fontWeight:'500',textAlign:'center'}},
+    'Enter your 4-digit admin PIN'));
+
+  const pinWrap = div({style:{width:'100%',maxWidth:'340px'}});
+
+  const pinInp = el('input',{type:'password',inputmode:'numeric',maxlength:'4',placeholder:'••••',
+    style:{fontSize:'36px',letterSpacing:'16px',textAlign:'center',width:'100%',padding:'18px',
+      border:'2px solid var(--border)',borderRadius:'12px',fontFamily:'inherit',outline:'none',
+      marginBottom:'14px',transition:'border-color .2s',boxSizing:'border-box'}});
+  pinInp.value = S.pinInput;
+  pinInp.oninput = e => S.pinInput = e.target.value;
+  pinInp.onkeydown = e => { if(e.key==='Enter') doPin(); };
+  pinInp.onfocus = () => pinInp.style.borderColor = 'var(--navy)';
+  pinInp.onblur = () => pinInp.style.borderColor = 'var(--border)';
+
+  const errEl = el('p',{id:'pin-err',style:{color:'red',fontSize:'13px',marginBottom:'12px',textAlign:'center',display:'none'}},'Incorrect PIN.');
+
+  // Unlock button styled like welcome cards
+  const unlockBtn = el('button', {
+    class:'btn-lift btn-lift-outline', style:{width:'100%',fontSize:'16px'},
+    onclick: ()=>doPin()
+  }, 'Unlock');
+
+  pinWrap.appendChild(pinInp);
+  pinWrap.appendChild(errEl);
+  if (S.loading) pinWrap.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else pinWrap.appendChild(unlockBtn);
+
+  wrap.appendChild(pinWrap);
+  
+
+  pg.appendChild(wrap);
+  return pg;
+}
+
+async function doPin() {
+  const pin=S.pinInput.trim();
+  if(pin.length<4){const e=document.getElementById('pin-err');if(e)e.style.display='block';return;}
+  S.loading=true; render();
+  const ok=await verifyPin(pin);
+  S.loading=false;
+  if(ok){
+    S.isAdmin=true; S.pinInput='';
+    localStorage.setItem(LS_SESS,String(Date.now()+3600000));
+    const fn=S.pendingFn; S.pendingFn=null;
+    if(fn){fn();}else{goWelcome();}
+  } else {
+    render();
+    setTimeout(()=>{const e=document.getElementById('pin-err');if(e)e.style.display='block';},30);
+  }
+}
+
+// SETTINGS
+function pageSettings() {
+  const pg=div({});
+  pg.appendChild(hdr('Settings',null,()=>{goWelcome();}));
+  const body=div({class:'page'});
+
+  body.appendChild(el('div',{class:'section-title'},'Admin PIN'));
+  body.appendChild(btn('btn-lift btn-lift-outline','Change Admin PIN',()=>{S.pinInput='';S.pendingFn=()=>{toast('PIN updated!');S.page='settings';render();};S.page='pin';render();}));
+
+  body.appendChild(div({class:'divider'}));
+  settingsTuck(body);
+  settingsTest(body);
+
+  body.appendChild(div({class:'divider'}));
+  body.appendChild(el('div',{class:'section-title'},'Firebase'));
+  body.appendChild(btn('btn-lift btn-lift-outline','Reconfigure Firebase',()=>{localStorage.removeItem(LS_FB);S.page='setup';render();}));
+
+  pg.appendChild(body); return pg;
+}
+
+// LOADING PAGE
+function pageLoading() {
+  return div({class:'loading-pg',style:{paddingTop:'80px'}},
+    div({class:'spinner'}),
+    el('p',{},'Loading...')
+  );
+}
+
+
+// ─── RENDER ───────────────────────────────────────────
+function render() {
+  const app=document.getElementById('app');
+  const pages={
+    'welcome':pageWelcome,
+    'setup':pageSetup,'loading':pageLoading,'home':pageHome,'list':pageList,
+    'detail':pageDetail,'add':pageAdd,'edit':pageEdit,
+    'pin':pagePin,'settings':pageSettings,
+    'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
+    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,
+    'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
+  };
+  if (!CUSTOMER_PAGES.includes(S.page) && S.page!=='loading' && S.page!=='setup' && S.db) ensureItems();
+  const fn=pages[S.page]||pageHome;
+  app.innerHTML=''; app.appendChild(fn());
+  window.scrollTo(0,0);
+  if(S.page==='list') updateList();
+  if(S.page==='detail' && S.currentItem && S.logsFor===S.currentItem.id) renderLogs();
+}
+
+// ─── BOOT ─────────────────────────────────────────────
+// Inventory is only downloaded for staff pages; camper menu links skip it (it carries every item photo)
+const CUSTOMER_PAGES = ['sr-home','menu-camp','menu','menu-checkout','menu-ok'];
+let _itemsSub = null;
+function ensureItems() {
+  if (!_itemsSub) _itemsSub = subscribeItems().catch(e => { console.error(e); _itemsSub = null; S.items = S.items || []; })
+    .then(() => { if (!CUSTOMER_PAGES.includes(S.page) && S.page!=='loading') rerenderKeepScroll(); });
+  return _itemsSub;
+}
+async function loadAndStart() {
+  render(); // show loading
+  const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
+  if (!(bootParams.has('sr') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+
+  const sess=localStorage.getItem(LS_SESS);
+  S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
+
+  // Live tuck shop feeds: orders, menu, current camp + tribes
+  subscribeTuck();
+
+  // Direct-mode links via URL params
+  const params=new URLSearchParams(window.location.search);
+  const mode=(params.get('mode')||'').toLowerCase();
+  if(params.has('sr')){
+    S.srMode = true; S.kiosk = true; S.menuCamp = 'Oldies'; S.cart = {}; S.page = 'sr-home';
+  } else if(mode==='menu' || mode==='kiosk'){
+    S.kiosk = mode==='kiosk'; S.cart={}; S.menuCamp=null; S.page='menu-camp';
+  } else {
+    S.page='welcome';
+  }
+  render();
+
+  // Load logs async if on detail page
+  if(S.page==='detail'&&S.currentItem){
+    S.currentLogs=S.currentItem.isConsumable?await loadConsumableLogs(S.currentItem.id):await loadLogs(S.currentItem.id);
+    renderLogs();
+  }
+}
+
+async function boot() {
+  // Use saved config override if admin reconfigured, else use baked-in
+  const savedCfg = localStorage.getItem(LS_FB);
+  const cfg = savedCfg ? JSON.parse(savedCfg) : BAKED_FB;
+  if (!cfg || !fbInit(cfg)) { S.page='setup'; render(); return; }
+  S.page='loading'; render();
+  await loadAndStart();
+}
+
+boot();
+</script>
+</body>
+</html>
