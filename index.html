@@ -463,8 +463,9 @@ const S = {
   showBorrowPopup: false, borrowDirectAccess: false, enlargedPhoto: null, takeMode: false, showTakePopup: false, takeDirectAccess: false,
   loading: false,
   // Tuck shop
-  cart: {}, kiosk: false, orderForm: { tribe:'', name:'' }, placedOrderId: null,
+  cart: {}, kiosk: false, orderForm: { tribe:'', name:'', pay:'now' }, placedOrderId: null,
   orders: [], menu: [], tuck: {}, tuckUnsub: false, kitchenTab: 'make', confirmCancelId: null,
+  ledger: {}, ledgerUnsub: false, ledgerCamp: null, ledgerTribe: null, curForm: null, repayKey: null, repayAmt: '', repayAt: null, menuShop: 'tea', placedPayLater: false,
   menuEdit: null, menuThumb: null, sumCamp: null, tuckForm: null, menuCamp: null, srMode: false, kitchenCamp: null, testBusy: null, confirmWipe: false, placedTotal: 0,
   // Boxes / kits
   showKitPopup: false, boxManageSel: null, boxManageSearch: '',
@@ -1418,6 +1419,7 @@ function pageWelcome() {
   cards.appendChild(card('Log an Item', ()=>checkAdmin(()=>startAdd())));
   cards.appendChild(card('Inventory Management', ()=>checkAdmin(()=>go('home'))));
   cards.appendChild(card('Order Management', ()=>checkAdmin(()=>{ S.kitchenTab='make'; go('kitchen'); })));
+  cards.appendChild(card('Ledger', ()=>checkAdmin(()=>go('ledger'))));
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
 }
@@ -1499,7 +1501,7 @@ const menuCamps = m => (m.camps && m.camps.length) ? m.camps : CAMPS;
 const isRedeem = m => !!m && m.kind==='Redeemable';
 const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
-function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp)); }
+function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea')); }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
 function menuCartLines() {
   return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isRedeem(m) && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
@@ -1515,7 +1517,7 @@ function subscribeTuck() {
   S.tuckUnsub = true;
   S.db.collection('orders').onSnapshot(snap => {
     S.orders = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => tsMs(a.createdAt)-tsMs(b.createdAt));
-    if (S.page==='kitchen') rerenderKeepScroll();
+    if (S.page==='kitchen' || LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
   }, err => console.error('orders listener', err));
   S.db.collection('menu').onSnapshot(snap => {
     S.menu = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => (a.sort||0)-(b.sort||0));
@@ -1523,7 +1525,7 @@ function subscribeTuck() {
   }, err => console.error('menu listener', err));
   tuckDoc().onSnapshot(d => {
     S.tuck = d.exists ? d.data() : {};
-    if (S.page==='kitchen') rerenderKeepScroll();
+    if (S.page==='kitchen' || S.page==='sr-home' || LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
   }, err => console.error('tuck settings listener', err));
 }
 
@@ -1536,7 +1538,7 @@ function menuHdr(title, backFn) {
 }
 
 // START OF THE MENU — which campsite are you at?
-function startMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'' }; S.menuCamp = null; go('menu-camp'); }
+function startMenu() { S.menuShop = 'tea'; S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' }; S.menuCamp = null; go('menu-camp'); }
 function pageMenuCamp() {
   const pg = div({});
   pg.appendChild(menuHdr('Tuck Shop', S.kiosk ? null : ()=>goWelcome()));
@@ -1555,7 +1557,13 @@ function pageSrHome() {
   const wrap = div({class:'welcome-wrap'});
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
   wrap.appendChild(el('p',{class:'welcome-sub'},'How are you today?'));
-  wrap.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'240px',fontSize:'18px',padding:'18px 28px'},onclick:()=>{ S.menuCamp='Oldies'; S.cart={}; S.orderForm={tribe:'',name:''}; S.navStack=[]; S.page='menu'; render(); }},'Menu'));
+  const open = shop => { S.menuShop=shop; S.menuCamp='Oldies'; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); };
+  const col = div({style:{display:'flex',flexDirection:'column',gap:'14px',width:'100%',maxWidth:'300px'}});
+  const big = {width:'100%',fontSize:'18px',padding:'18px 28px'};
+  if (promOpen()) col.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:big,onclick:()=>open('prom')},'Prom Night Cart'));
+  else col.appendChild(el('button',{disabled:'disabled',style:{...big,background:'#E9E9EB',color:'#52525B',border:'2px solid #D4D4D8',borderRadius:'10px',fontWeight:'700',fontFamily:'inherit',cursor:'not-allowed'}},'Prom Night Cart'));
+  col.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:big,onclick:()=>open('tea')},'Japanese Tea Shop'));
+  wrap.appendChild(col);
   pg.appendChild(wrap); return pg;
 }
 const menuStartBack = () => S.srMode ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
@@ -1564,7 +1572,7 @@ const menuStartBack = () => S.srMode ? (()=>{ S.cart={}; S.navStack=[]; S.page='
 function pageMenu() {
   if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
   const pg = div({});
-  pg.appendChild(menuHdr(S.menuCamp==='Oldies' ? 'Japanese Tea Shop' : `Tuck Shop · ${S.menuCamp}`, menuStartBack()));
+  pg.appendChild(menuHdr(S.menuShop==='prom' ? 'Prom Night Cart' : S.menuCamp==='Oldies' ? 'Japanese Tea Shop' : `Tuck Shop · ${S.menuCamp}`, menuStartBack()));
   const body = div({class:'page',style:{paddingBottom:'180px'}});
   const items = visibleMenu();
   if (!items.length) {
@@ -1658,6 +1666,23 @@ function pageMenuCheckout() {
   }
   body.appendChild(field('Your Name', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
 
+  body.appendChild(el('div',{class:'section-title',style:{marginTop:'6px'}},'How are you paying?'));
+  if (pastCutoff()) S.orderForm.pay = 'now';
+  const payGrid = div({class:'loc-grid'});
+  const payNote = div({});
+  const drawNote = () => {
+    payNote.innerHTML = '';
+    if (S.orderForm.pay==='later') payNote.appendChild(div({class:'alert al-red'},
+      `+5% of the price for every day you haven't paid. Not paid by Day ${CUTOFF_DAY}, 2PM → your tribe loses Championship Points.`));
+  };
+  [['now','Pay Now'],['later','Pay Later']].forEach(([k,lbl]) => {
+    const off = k==='later' && pastCutoff();
+    const b = el('button',{class:'loc-btn'+(S.orderForm.pay===k?' sel':''),style:off?{opacity:'.45',cursor:'not-allowed'}:{}},lbl);
+    b.onclick = () => { if (off) { toast('Pay Later is closed.'); return; } S.orderForm.pay = k; payGrid.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); drawNote(); };
+    payGrid.appendChild(b);
+  });
+  body.appendChild(payGrid); drawNote(); body.appendChild(payNote);
+
   if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
   else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doMenuOrder()},'Place Order'));
   pg.appendChild(body); return pg;
@@ -1679,16 +1704,17 @@ async function doMenuOrder() {
       tribe, name:(S.orderForm.name||'').trim(),
       items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, credits:Number(l.m.credits)||0 })),
       totalCredits: menuCartCredits(),
+      shop: S.menuShop||'tea', payLater: S.orderForm.pay==='later' && !pastCutoff(), campDay: campDay(),
       status:'pending', createdAt:firebase.firestore.Timestamp.now(), doneAt:null
     });
-    S.placedTotal = menuCartCredits();
-    S.placedOrderId = orderId; S.cart = {}; S.orderForm = { tribe:'', name:'' };
+    S.placedTotal = menuCartCredits(); S.placedPayLater = S.orderForm.pay==='later' && !pastCutoff();
+    S.placedOrderId = orderId; S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' };
     S.navStack = []; S.page = 'menu-ok';
   } catch(e) { console.error(e); toast('Error placing order. Try again.'); }
   S.loading = false; render();
 }
 
-function resetMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'' }; S.placedOrderId = null; S.navStack = []; S.page = S.srMode ? 'sr-home' : 'menu'; render(); }
+function resetMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' }; S.placedOrderId = null; S.navStack = []; S.page = S.srMode ? 'sr-home' : 'menu'; render(); }
 
 function pageMenuOk() {
   const pg = div({});
@@ -1698,6 +1724,7 @@ function pageMenuOk() {
   w.appendChild(el('h2',{style:{marginBottom:'10px'}},'Your order is in!'));
   w.appendChild(el('div',{style:{fontSize:'34px',fontWeight:'800',color:'var(--navy)',marginBottom:'10px'}},S.placedOrderId||''));
   w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},`Total: ${fmtCr(S.placedTotal)}`));
+  if (S.placedPayLater) w.appendChild(div({class:'alert al-red',style:{maxWidth:'420px',margin:'0 auto 14px'}},`Pay Later: you owe ${fmtCr(S.placedTotal)}. It goes up 5% every day until you pay it back at the Japanese Tea Shop or Prom Night Cart.`));
   w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'28px'}},'Listen out for your order number.'));
   const dw = div({style:{display:'flex',justifyContent:'center'}});
   dw.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'220px'},onclick:()=>resetMenu()},'New Order'));
@@ -1705,6 +1732,273 @@ function pageMenuOk() {
   pg.appendChild(w);
   if (S.kiosk) { const id = S.placedOrderId; setTimeout(() => { if (S.page==='menu-ok' && S.placedOrderId===id) resetMenu(); }, 15000); }
   return pg;
+}
+
+
+// ─── PAY LATER · CURRENCY · TRIBE LEDGER ──────────────
+// Pay Later orders are normal orders with payLater:true. Interest: 5% of the order total (rounded up)
+// for every camp day after the day it was ordered. Currency (EC / CP) entries and repayments live in
+// settings/ledger as two arrays, so every device sees the same numbers.
+const PROM_LAST_DAY = 3;          // Prom Night Cart greys out from Day 4
+const PAYLATER_RATE = 0.05;       // per camp day, on the original amount
+const CUTOFF_DAY = 6, CUTOFF_HOUR = 14;   // Day 6, 2PM
+const SHOPS = { tea:'Japanese Tea Shop', prom:'Prom Night Cart' };
+const menuShop = m => (m && m.shop==='prom') ? 'prom' : 'tea';
+const ledgerDoc = () => S.db.collection('settings').doc('ledger');
+function campDay() {
+  const st = (S.tuck||{}).campStart;
+  if (!st) return 1;
+  const [y,m,d] = String(st).split('-').map(Number);
+  const start = new Date(y, m-1, d), now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(1, Math.round((today - start) / 86400000) + 1);
+}
+const promOpen = () => campDay() <= PROM_LAST_DAY;
+const pastCutoff = () => campDay() > CUTOFF_DAY || (campDay()===CUTOFF_DAY && new Date().getHours() >= CUTOFF_HOUR);
+const ecPerCp = () => Number((S.tuck||{}).ecPerCp) || 0;
+const nameKey = (tribe, name) => `${tribe}|${String(name||'').trim().replace(/\s+/g,' ').toLowerCase()}`;
+function loanNow(o) {
+  const base = Number(o.totalCredits)||0;
+  const days = Math.max(0, campDay() - (Number(o.campDay)||1));
+  return base + days * Math.ceil(base * PAYLATER_RATE);
+}
+const ledgerCampOk = x => (x.camp||'')===S.ledgerCamp && Number(x.year)===Number(tuckYear());
+function tribesFor(camp) { return ((S.tuck||{}).tribes||{})[camp] || []; }
+function currencyEntries() { return ((S.ledger||{}).currency||[]).filter(ledgerCampOk); }
+function repayEntries() { return ((S.ledger||{}).repayments||[]).filter(ledgerCampOk); }
+// Everyone who has ever used Pay Later at this camp, with what they owe today
+function debtors() {
+  const map = {};
+  S.orders.filter(o => o.payLater && o.status!=='cancelled' && ledgerCampOk(o)).forEach(o => {
+    const k = nameKey(o.tribe, o.name);
+    if (!map[k]) map[k] = { key:k, tribe:o.tribe, name:(o.name||'').trim(), loans:[], paid:[] };
+    map[k].loans.push(o);
+  });
+  repayEntries().forEach(r => { if (map[r.key]) map[r.key].paid.push(r); });
+  Object.values(map).forEach(d => {
+    d.borrowed = d.loans.reduce((s,o)=>s+loanNow(o), 0);
+    d.repaid = d.paid.reduce((s,r)=>s+(Number(r.amt)||0), 0);
+    d.owes = Math.max(0, d.borrowed - d.repaid);
+  });
+  return Object.values(map);
+}
+function tribeTotals(tribe) {
+  const cur = currencyEntries().filter(e => e.tribe===tribe);
+  const sum = u => cur.filter(e => e.unit===u).reduce((s,e)=>s+(Number(e.amt)||0), 0);
+  const owes = debtors().filter(d => d.tribe===tribe).reduce((s,d)=>s+d.owes, 0);
+  return { ec: sum('EC'), cp: sum('CP'), owes };
+}
+function subscribeLedger() {
+  if (S.ledgerUnsub || !S.db) return;
+  S.ledgerUnsub = true;
+  ledgerDoc().onSnapshot(d => {
+    S.ledger = d.exists ? d.data() : {};
+    if (LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
+  }, err => console.error('ledger listener', err));
+}
+const LEDGER_PAGES = ['ledger','currency','tribe-ledger','repay'];
+async function addLedgerEntry(field, entry) {
+  const e = { id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`, camp:S.ledgerCamp, year:tuckYear(), day:campDay(), ts:Date.now(), ...entry };
+  S.ledger = S.ledger || {};
+  S.ledger[field] = [...(S.ledger[field]||[]), e];
+  rerenderKeepScroll();
+  try { await ledgerDoc().set({ [field]: firebase.firestore.FieldValue.arrayUnion(e) }, { merge:true }); }
+  catch(err) { console.error(err); toast('Error saving. Try again.'); S.ledger[field] = (S.ledger[field]||[]).filter(x => x.id!==e.id); rerenderKeepScroll(); }
+}
+const fmtWhen = e => `Day ${e.day||'?'}, ${new Date(e.ts||0).toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit'})}`;
+
+function ledgerCampPills(body) {
+  if (!S.ledgerCamp) S.ledgerCamp = localStorage.getItem('wwsc-ledger-camp') || 'Oldies';
+  const p = div({class:'pills',style:{marginBottom:'18px'}});
+  p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
+  CAMPS.forEach(c => p.appendChild(el('span',{class:'pill'+(S.ledgerCamp===c?' active':''),onclick:()=>{ S.ledgerCamp=c; S.ledgerTribe=null; S.repayKey=null; try{localStorage.setItem('wwsc-ledger-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
+  body.appendChild(p);
+}
+function tribePicker(body, cur, pick) {
+  const tribes = tribesFor(S.ledgerCamp);
+  if (!tribes.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},`No ${S.ledgerCamp} tribes yet. Add them in Settings → Tuck Shop.`)); return null; }
+  if (!cur || !tribes.includes(cur)) cur = tribes[0];
+  const grid = div({class:'tribe-grid'});
+  tribes.forEach(t => grid.appendChild(el('button',{class:'loc-btn'+(t===cur?' sel':''),onclick:()=>pick(t)},t)));
+  body.appendChild(grid);
+  return cur;
+}
+function statBox(cells) {
+  const sb = div({class:'stat-box'});
+  cells.forEach(([n,lbl,cls]) => { const s = div({class:'stat'}); s.appendChild(el('div',{class:'stat-n'+(cls?' '+cls:'')},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s); });
+  return sb;
+}
+
+// LEDGER HOME (staff)
+function pageLedger() {
+  subscribeLedger();
+  const pg = div({});
+  pg.appendChild(hdr('Ledger', null, ()=>goWelcome()));
+  const body = div({class:'page page-narrow'});
+  ledgerCampPills(body);
+  body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},`Day ${campDay()} of camp`));
+  [['Currency Management','currency'],['Tribe Currency Ledger','tribe-ledger'],['Record Repayment','repay']].forEach(([lbl,pgName]) =>
+    body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'12px'},onclick:()=>{ S.repayKey=null; go(pgName); }},lbl)));
+  pg.appendChild(body); return pg;
+}
+
+// CURRENCY MANAGEMENT — give or take EC / CP from a tribe
+function pageCurrency() {
+  subscribeLedger();
+  if (!S.curForm) S.curForm = { unit:'EC', amt:'', remarks:'' };
+  const f = S.curForm;
+  const pg = div({});
+  pg.appendChild(hdr('Currency Management', null, ()=>{ S.page='ledger'; render(); }));
+  const body = div({class:'page page-narrow'});
+  ledgerCampPills(body);
+  body.appendChild(el('div',{class:'section-title'},'Which tribe?'));
+  const tribe = tribePicker(body, S.ledgerTribe, t => { S.ledgerTribe = t; rerenderKeepScroll(); });
+  if (!tribe) { pg.appendChild(body); return pg; }
+  S.ledgerTribe = tribe;
+  const tt = tribeTotals(tribe);
+  body.appendChild(statBox([[tt.ec,'Edge Credits'],[tt.owes,'Owes (EC)','red'],[tt.cp,'Championship Points']]));
+
+  const seg = div({class:'seg',style:{marginBottom:'16px'}});
+  [['EC','Edge Credits'],['CP','Championship Points']].forEach(([u,lbl]) =>
+    seg.appendChild(el('button',{class:'seg-btn'+(f.unit===u?' on':''),style:{fontSize:'14px',padding:'10px 16px'},onclick:()=>{ f.unit=u; rerenderKeepScroll(); }},lbl)));
+  body.appendChild(seg);
+  const amt = el('input',{type:'number',min:'1',step:'1',inputmode:'numeric',placeholder:'0'}); amt.value = f.amt; amt.oninput = e => f.amt = e.target.value;
+  body.appendChild(field(`Amount (${f.unit})`, amt));
+  const rm = el('textarea',{placeholder:'e.g. Won the kayak relay'}); rm.value = f.remarks; rm.oninput = e => f.remarks = e.target.value;
+  body.appendChild(field('Remarks', rm));
+  const log = sign => {
+    const n = parseInt(f.amt, 10);
+    if (!n || n<=0) { toast('Enter an amount.'); return; }
+    addLedgerEntry('currency', { tribe, unit:f.unit, amt:sign*n, remarks:(f.remarks||'').trim() });
+    toast(`${sign>0?'Gave':'Took'} ${n} ${f.unit} ${sign>0?'to':'from'} ${tribe}.`);
+    f.amt = ''; f.remarks = '';
+  };
+  const row = div({class:'btn-row'});
+  row.appendChild(el('button',{class:'btn btn-green',onclick:()=>log(1)},'+ Give'));
+  row.appendChild(el('button',{class:'btn btn-navy',onclick:()=>log(-1)},'− Take'));
+  body.appendChild(row);
+
+  body.appendChild(el('div',{class:'section-title',style:{marginTop:'22px'}},`History · ${tribe}`));
+  const hist = currencyEntries().filter(e => e.tribe===tribe).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  if (!hist.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},'Nothing logged yet.'));
+  hist.forEach(e => {
+    const it = div({class:'log-item'});
+    const n = Number(e.amt)||0;
+    it.appendChild(div({class:'log-borrower',style:{color:n<0?'var(--red)':'var(--green)'}},`${n<0?'−':'+'}${Math.abs(n)} ${e.unit}`));
+    it.appendChild(div({style:{fontSize:'14px',marginTop:'2px'}},e.remarks||'No remarks'));
+    it.appendChild(div({class:'log-meta'},fmtWhen(e)));
+    body.appendChild(it);
+  });
+  pg.appendChild(body); return pg;
+}
+
+// TRIBE CURRENCY LEDGER — every tribe's EC, what it owes, CP, and the CP cut if unpaid
+function pageTribeLedger() {
+  subscribeLedger();
+  const pg = div({});
+  pg.appendChild(hdr('Tribe Currency Ledger', null, ()=>{ S.page='ledger'; render(); }));
+  const body = div({class:'page page-narrow'});
+  ledgerCampPills(body);
+  const rate = el('input',{type:'number',min:'1',step:'1',inputmode:'numeric',placeholder:'Not set yet'}); rate.value = ecPerCp() || '';
+  rate.onchange = async e => {
+    const v = parseInt(e.target.value, 10) || null;
+    try { await tuckDoc().set({ ecPerCp: v }, { merge:true }); S.tuck = { ...(S.tuck||{}), ecPerCp: v }; toast(v ? `Rate saved: ${v} EC = 1 CP.` : 'Rate cleared.'); rerenderKeepScroll(); }
+    catch(err) { console.error(err); toast('Error saving.'); }
+  };
+  body.appendChild(field('Exchange rate (EC per 1 CP)', rate));
+  body.appendChild(el('p',{class:'field-hint'},`At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off the tribe.`));
+  const tribes = tribesFor(S.ledgerCamp);
+  if (!tribes.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},`No ${S.ledgerCamp} tribes yet. Add them in Settings → Tuck Shop.`));
+  const r = ecPerCp();
+  tribes.forEach(t => {
+    const tt = tribeTotals(t);
+    const card = div({class:'card',style:{cursor:'default'}});
+    card.appendChild(div({class:'card-name'},t));
+    const sb = statBox([[tt.ec,'EC'],[tt.owes,'Owes (EC)','red'],[tt.cp,'CP']]);
+    sb.style.marginBottom = '0'; sb.style.padding = '14px 10px';
+    card.appendChild(sb);
+    if (tt.owes > 0) {
+      const cut = r ? Math.ceil(tt.owes / r) : 0;
+      card.appendChild(div({style:{marginTop:'10px',fontSize:'13px',fontWeight:'600',color:'var(--red)'}},
+        r ? `${pastCutoff()?'Unpaid at cutoff':'If unpaid'}: −${cut} CP → ${tt.cp - cut} CP` : 'If unpaid: CP cut once the rate is set'));
+    }
+    body.appendChild(card);
+  });
+  pg.appendChild(body); return pg;
+}
+
+// RECORD REPAYMENT — someone comes to either shop to pay back what they owe
+function pageRepay() {
+  subscribeLedger();
+  const pg = div({});
+  const d = S.repayKey ? debtors().find(x => x.key===S.repayKey) : null;
+  if (!d) S.repayKey = null;
+  pg.appendChild(hdr('Record Repayment', null, d ? ()=>{ S.repayKey=null; render(); } : ()=>{ S.page='ledger'; render(); }));
+  const body = div({class:'page page-narrow'});
+  if (!d) {
+    ledgerCampPills(body);
+    body.appendChild(el('div',{class:'section-title'},'Which tribe?'));
+    const tribe = tribePicker(body, S.ledgerTribe, t => { S.ledgerTribe = t; rerenderKeepScroll(); });
+    if (!tribe) { pg.appendChild(body); return pg; }
+    S.ledgerTribe = tribe;
+    body.appendChild(el('div',{class:'section-title'},'Who\'s paying back?'));
+    const list = debtors().filter(x => x.tribe===tribe).sort((a,b)=>b.owes-a.owes || a.name.localeCompare(b.name));
+    if (!list.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},'Nobody in this tribe has used Pay Later.'));
+    list.forEach(x => {
+      const shops = [...new Set(x.loans.map(o => SHOPS[o.shop==='prom'?'prom':'tea']))].join(' + ');
+      const c = div({class:'card',style:{display:'flex',alignItems:'center',gap:'10px'},onclick:()=>{ S.repayKey=x.key; S.repayAmt=''; render(); }});
+      const l = div({style:{flex:'1',minWidth:'0'}});
+      l.appendChild(div({class:'card-name',style:{marginBottom:'2px'}},x.name||'(no name)'));
+      l.appendChild(div({style:{fontSize:'13px',color:'var(--gray)'}},shops));
+      c.appendChild(l);
+      c.appendChild(div({style:{fontSize:'18px',fontWeight:'700',color:x.owes>0?'var(--red)':'var(--green)'}},x.owes>0?`${x.owes} EC`:'Paid'));
+      body.appendChild(c);
+    });
+    pg.appendChild(body); return pg;
+  }
+
+  body.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',fontWeight:'600'}},d.tribe));
+  body.appendChild(el('h2',{style:{margin:'0 0 14px',fontSize:'24px',fontWeight:'800'}},d.name||'(no name)'));
+  body.appendChild(statBox([[`${d.owes} EC`,'Owes today, with interest', d.owes>0?'red':'']]));
+  body.appendChild(el('div',{class:'section-title'},'Pay Later orders'));
+  d.loans.sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).forEach(o => {
+    const now = loanNow(o), base = Number(o.totalCredits)||0;
+    const it = div({class:'log-item'});
+    const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
+    top.appendChild(div({class:'log-borrower'},(o.items||[]).map(li=>`${li.qty} × ${li.name}`).join(', ')));
+    top.appendChild(div({class:'log-borrower',style:{whiteSpace:'nowrap'}},`${now} EC`));
+    it.appendChild(top);
+    it.appendChild(div({class:'log-meta'},`${SHOPS[o.shop==='prom'?'prom':'tea']} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${now>base?` + ${now-base} interest`:', no interest yet'}`));
+    body.appendChild(it);
+  });
+  d.paid.sort((a,b)=>(a.ts||0)-(b.ts||0)).forEach(p => {
+    const it = div({class:'log-item',style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
+    it.appendChild(div({style:{color:'var(--green)',fontWeight:'600',fontSize:'14px'}},`Paid back at ${p.at} · ${fmtWhen(p)}`));
+    it.appendChild(div({style:{color:'var(--green)',fontWeight:'700',whiteSpace:'nowrap'}},`−${p.amt} EC`));
+    body.appendChild(it);
+  });
+
+  if (d.owes <= 0) {
+    body.appendChild(div({class:'alert',style:{background:'#DCFCE7',color:'var(--green)',fontWeight:'700',textAlign:'center',marginTop:'20px'}},'All paid back'));
+    pg.appendChild(body); return pg;
+  }
+  if (!S.repayAt) S.repayAt = 'tea';
+  body.appendChild(el('div',{class:'section-title',style:{marginTop:'22px'}},'Paid at'));
+  const seg = div({class:'seg',style:{marginBottom:'16px'}});
+  Object.entries(SHOPS).forEach(([k,lbl]) => seg.appendChild(el('button',{class:'seg-btn'+(S.repayAt===k?' on':''),style:{fontSize:'14px',padding:'10px 14px'},onclick:()=>{ S.repayAt=k; rerenderKeepScroll(); }},lbl)));
+  body.appendChild(seg);
+  const record = n => {
+    n = Math.min(n, d.owes);
+    if (!n || n<=0) { toast('Enter an amount.'); return; }
+    addLedgerEntry('repayments', { key:d.key, tribe:d.tribe, name:d.name, amt:n, at:SHOPS[S.repayAt] });
+    S.repayAmt = '';
+    toast(`Recorded ${n} EC from ${d.name}.`);
+  };
+  body.appendChild(el('button',{class:'btn btn-green',onclick:()=>record(d.owes)},`Paid in full (${d.owes} EC)`));
+  const part = el('input',{type:'number',min:'1',step:'1',inputmode:'numeric',placeholder:'0'}); part.value = S.repayAmt||''; part.oninput = e => S.repayAmt = e.target.value;
+  body.appendChild(field('Or part of it (EC)', part));
+  body.appendChild(el('button',{class:'btn btn-outline',onclick:()=>record(parseInt(S.repayAmt,10)||0)},'Record part payment'));
+  pg.appendChild(body); return pg;
 }
 
 // ─── ADMIN: KITCHEN (to make · summary · menu) ────────
@@ -1747,6 +2041,8 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'order-id'},o.orderId));
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
+  if (o.shop==='prom') top.appendChild(el('span',{class:'badge',style:{background:'#FCE7F3',color:'#9D174D'}},'Prom Night Cart'));
+  if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   card.appendChild(top);
   if (done) card.appendChild(div({class:'order-meta'},`Ordered ${fmtDateTime(o.createdAt)} · done ${fmtDateTime(o.doneAt)}`));
   else {
@@ -1922,6 +2218,7 @@ function kitchenMenu(body) {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
+    if (menuShop(m)==='prom') info.appendChild(div({class:'menu-where',style:{color:'#9D174D'}},'Prom Night Cart'));
     if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
     const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
     const row = div({class:'qty-row'});
@@ -1964,6 +2261,7 @@ function pageMenuEdit() {
   body.appendChild(field('Photos (optional)', photoGallery(S.menuDraft, fi)));
 
   body.appendChild(field('Name', inp('text', f.name, 'e.g. Dango Set', v=>f.name=v)));
+  body.appendChild(field('Shop', sel(SHOPS[menuShop(f)], Object.values(SHOPS), v=>{ f.shop = v===SHOPS.prom ? 'prom' : 'tea'; })));
   if (!f.kind) f.kind = 'Orderable';
   body.appendChild(field('Type', sel(f.kind, ['Orderable','Redeemable'], v=>{ f.kind=v; render(); })));
   if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box, for show only — campers can\'t add it to an order.'));
@@ -2021,7 +2319,7 @@ async function doMenuSave() {
   S.loading = true; render();
   try {
     const id = f.id || await nextId('menu');
-    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true };
+    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true, shop:menuShop(f) };
     if (!f.id) data.sort = S.menu.reduce((m,x) => Math.max(m, x.sort||0), 0) + 1;
     if (S.menuDraft && S.menuDraft.loading) { toast('Photos are still loading — try again in a second.'); S.loading = false; render(); return; }
     const prev = f.id ? S.menu.find(x => x.id===f.id) : null;
@@ -2055,13 +2353,17 @@ function settingsTuck(body) {
     'Customers pick JuYoung or Oldies before they see the menu, then pick their tribe from that campsite\'s list. Orders are tagged with the campsite and year.'));
   const yr = el('input',{type:'number',min:'2020',max:'2100'}); yr.value = f.year; yr.oninput = e => f.year = parseInt(e.target.value)||'';
   body.appendChild(field('Year', yr));
+  if (f.campStart==null) f.campStart = t.campStart || '';
+  const cs = el('input',{type:'date'}); cs.value = f.campStart; cs.oninput = e => f.campStart = e.target.value;
+  body.appendChild(field('Day 1 of camp', cs));
+  body.appendChild(el('p',{class:'field-hint'},`Today is Day ${campDay()}. Prom Night Cart closes after Day ${PROM_LAST_DAY}; Pay Later interest counts camp days from this date.`));
   body.appendChild(field('Edit tribes for', sel(f.camp, CAMPS, v => { f.camp = v; f.tribesText = (((S.tuck||{}).tribes||{})[v]||[]).join('\n'); render(); })));
   const ta = el('textarea',{placeholder:'One tribe per line',style:{minHeight:'150px'}}); ta.value = f.tribesText; ta.oninput = e => f.tribesText = e.target.value;
   body.appendChild(field(`${f.camp} tribes (one per line)`, ta));
   body.appendChild(btn('btn-lift btn-lift-outline','Save Tuck Shop Settings', async () => {
     const tribes = f.tribesText.split('\n').map(x=>x.trim()).filter(Boolean);
     try {
-      await tuckDoc().set({ year:f.year||new Date().getFullYear(), tribes:{ ...((S.tuck||{}).tribes||{}), [f.camp]:tribes } }, { merge:true });
+      await tuckDoc().set({ year:f.year||new Date().getFullYear(), campStart:f.campStart||null, tribes:{ ...((S.tuck||{}).tribes||{}), [f.camp]:tribes } }, { merge:true });
       toast(`Saved: ${tribes.length} ${f.camp} tribe${tribes.length===1?'':'s'}, year ${f.year}.`);
     } catch(e) { console.error(e); toast('Error saving.'); }
   }));
@@ -3069,6 +3371,7 @@ function render() {
     'pin':pagePin,'settings':pageSettings,
     'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
     'kitchen':pageKitchen,'menu-edit':pageMenuEdit,
+    'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'repay':pageRepay,
     'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
   };
   if (!CUSTOMER_PAGES.includes(S.page) && S.page!=='loading' && S.page!=='setup' && S.db) ensureItems();
