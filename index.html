@@ -1656,7 +1656,7 @@ function pageMenuCheckout() {
   } else {
     body.appendChild(field('Tribe', inp('text', S.orderForm.tribe, '', v=>S.orderForm.tribe=v)));
   }
-  body.appendChild(field('Your Name (optional — so we can call you)', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
+  body.appendChild(field('Your Name', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
 
   if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
   else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doMenuOrder()},'Place Order'));
@@ -1668,6 +1668,8 @@ async function doMenuOrder() {
   if (!lines.length) { go('menu'); return; }
   const tribe = (S.orderForm.tribe||'').trim();
   if (!tribe) { toast('Pick your tribe.'); return; }
+  const name = (S.orderForm.name||'').trim();
+  if (!name) { toast('Enter your name.'); return; }
   S.loading = true; render();
   try {
     const orderId = await nextId('orders');
