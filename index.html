@@ -1783,11 +1783,16 @@ function debtors() {
   });
   return Object.values(map);
 }
+// EC: issued in Currency Management, minus Pay Now orders and Pay Later repayments at either shop.
+// CP: every EC issued also adds the same CP, plus any CP given or taken directly.
 function tribeTotals(tribe) {
   const cur = currencyEntries().filter(e => e.tribe===tribe);
   const sum = u => cur.filter(e => e.unit===u).reduce((s,e)=>s+(Number(e.amt)||0), 0);
+  const ecIssuedPos = cur.filter(e => e.unit==='EC' && Number(e.amt)>0).reduce((s,e)=>s+Number(e.amt), 0);
+  const spentNow = S.orders.filter(o => !o.payLater && o.status!=='cancelled' && o.tribe===tribe && ledgerCampOk(o)).reduce((s,o)=>s+(Number(o.totalCredits)||0), 0);
+  const repaid = repayEntries().filter(r => r.tribe===tribe).reduce((s,r)=>s+(Number(r.amt)||0), 0);
   const owes = debtors().filter(d => d.tribe===tribe).reduce((s,d)=>s+d.owes, 0);
-  return { ec: sum('EC'), cp: sum('CP'), owes };
+  return { ec: sum('EC') - spentNow - repaid, cp: sum('CP') + ecIssuedPos, owes, spent: spentNow + repaid };
 }
 function subscribeLedger() {
   if (S.ledgerUnsub || !S.db) return;
@@ -1871,7 +1876,7 @@ function pageCurrency() {
     const n = parseInt(f.amt, 10);
     if (!n || n<=0) { toast('Enter an amount.'); return; }
     addLedgerEntry('currency', { tribe, unit:f.unit, amt:sign*n, remarks:(f.remarks||'').trim() });
-    toast(`${sign>0?'Gave':'Took'} ${n} ${f.unit} ${sign>0?'to':'from'} ${tribe}.`);
+    toast(`${sign>0?'Gave':'Took'} ${n} ${f.unit}${sign>0&&f.unit==='EC'?` (+${n} CP)`:''} ${sign>0?'to':'from'} ${tribe}.`);
     f.amt = ''; f.remarks = '';
   };
   const row = div({class:'btn-row'});
@@ -1885,7 +1890,7 @@ function pageCurrency() {
   hist.forEach(e => {
     const it = div({class:'log-item'});
     const n = Number(e.amt)||0;
-    it.appendChild(div({class:'log-borrower',style:{color:n<0?'var(--red)':'var(--green)'}},`${n<0?'−':'+'}${Math.abs(n)} ${e.unit}`));
+    it.appendChild(div({class:'log-borrower',style:{color:n<0?'var(--red)':'var(--green)'}},`${n<0?'−':'+'}${Math.abs(n)} ${e.unit}${n>0&&e.unit==='EC'?` · +${n} CP`:''}`));
     it.appendChild(div({style:{fontSize:'14px',marginTop:'2px'}},e.remarks||'No remarks'));
     it.appendChild(div({class:'log-meta'},fmtWhen(e)));
     body.appendChild(it);
@@ -1907,24 +1912,35 @@ function pageTribeLedger() {
     catch(err) { console.error(err); toast('Error saving.'); }
   };
   body.appendChild(field('Exchange rate (EC per 1 CP)', rate));
-  body.appendChild(el('p',{class:'field-hint'},`At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off the tribe.`));
+  body.appendChild(el('p',{class:'field-hint'},`Edge Credits = issued − tuck shop & prom spending. Every EC issued also adds the same CP. At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off.`));
   const tribes = tribesFor(S.ledgerCamp);
   if (!tribes.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},`No ${S.ledgerCamp} tribes yet. Add them in Settings → Tuck Shop.`));
   const r = ecPerCp();
+  const bento = div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(160px,1fr))',gap:'12px',marginTop:'6px'}});
   tribes.forEach(t => {
     const tt = tribeTotals(t);
-    const card = div({class:'card',style:{cursor:'default'}});
-    card.appendChild(div({class:'card-name'},t));
-    const sb = statBox([[tt.ec,'EC'],[tt.owes,'Owes (EC)','red'],[tt.cp,'CP']]);
-    sb.style.marginBottom = '0'; sb.style.padding = '14px 10px';
-    card.appendChild(sb);
+    const tile = div({style:{background:'#fff',border:'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px'}});
+    tile.appendChild(div({style:{fontSize:'15px',fontWeight:'700',lineHeight:'1.25'}},t));
+    const ecBox = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'12px 10px',textAlign:'center'}});
+    ecBox.appendChild(div({style:{fontSize:'30px',fontWeight:'800',lineHeight:'1',color:tt.ec<0?'var(--red)':'#111'}},String(tt.ec)));
+    ecBox.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},'Edge Credits'));
+    tile.appendChild(ecBox);
+    const row = div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}});
+    [[tt.cp,'CP','#111'],[tt.owes,'Owes',tt.owes>0?'var(--red)':'#111']].forEach(([n,lbl,col]) => {
+      const b = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'10px 6px',textAlign:'center'}});
+      b.appendChild(div({style:{fontSize:'20px',fontWeight:'700',lineHeight:'1',color:col}},String(n)));
+      b.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},lbl));
+      row.appendChild(b);
+    });
+    tile.appendChild(row);
     if (tt.owes > 0) {
       const cut = r ? Math.ceil(tt.owes / r) : 0;
-      card.appendChild(div({style:{marginTop:'10px',fontSize:'13px',fontWeight:'600',color:'var(--red)'}},
-        r ? `${pastCutoff()?'Unpaid at cutoff':'If unpaid'}: −${cut} CP → ${tt.cp - cut} CP` : 'If unpaid: CP cut once the rate is set'));
+      tile.appendChild(div({style:{fontSize:'12px',fontWeight:'600',color:'var(--red)',lineHeight:'1.35'}},
+        r ? `${pastCutoff()?'Unpaid at cutoff':'If unpaid'}: −${cut} CP → ${tt.cp - cut}` : 'If unpaid: CP cut once rate is set'));
     }
-    body.appendChild(card);
+    bento.appendChild(tile);
   });
+  body.appendChild(bento);
   pg.appendChild(body); return pg;
 }
 
