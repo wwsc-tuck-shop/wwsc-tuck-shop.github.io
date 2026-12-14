@@ -2200,13 +2200,20 @@ function kitchenCampPills(body) {
 // EDIT MENU (admin)
 function kitchenMenu(body) {
   kitchenCampPills(body);
+  if (!S.menuShopFilter) S.menuShopFilter = 'tea';
+  const sp = div({class:'pills',style:{marginBottom:'14px'}});
+  sp.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
+  Object.entries(SHOPS).forEach(([k,lbl]) => sp.appendChild(el('span',{class:'pill'+(S.menuShopFilter===k?' active':''),onclick:()=>{ S.menuShopFilter=k; rerenderKeepScroll(); }},lbl)));
+  body.appendChild(sp);
+  const shopNow = S.menuShopFilter;
   body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'20px'},onclick:()=>{
-    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, camps: S.kitchenCamp && S.kitchenCamp!=='All' ? [S.kitchenCamp] : [...CAMPS] }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
-  }},'+ Add Menu Item'));
+    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' ? [S.kitchenCamp] : [...CAMPS]) }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
+  }},shopNow==='prom' ? '+ Add Prom Night Cart Item' : '+ Add Japanese Tea Shop Item'));
   if (!S.menu.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No menu items yet.')); return; }
   const grid = div({class:'shop-grid',style:{paddingBottom:'20px'}});
   S.menu.forEach((m, idx) => {
     if (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp)) return;
+    if (menuShop(m)!==S.menuShopFilter) return;
     const card = div({class:'shop-card'+(isRedeem(m)?' redeem':'')+(isSoldOut(m)?' sold-out':''),style:{cursor:'pointer',opacity:m.visible===false?'.55':'1'},onclick:()=>{ S.menuEdit = { kind:'Orderable', ...m }; S.menuDraft = null; S.confirmDel = false; go('menu-edit'); }});
     const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
     if (ph.length) card.appendChild(photoCarousel(ph, { imgClass:'shop-photo', alt:m.name, open:false, record:m }));
