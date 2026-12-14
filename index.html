@@ -1546,7 +1546,7 @@ function pageMenuCamp() {
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'32px'}},'Are you in JuYoung or Oldies?'));
   wrap.appendChild(el('p',{class:'welcome-sub',style:{marginBottom:'36px'}},'Each campsite has its own menu.'));
   const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
-  CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; S.cart={}; S.navStack=[]; S.page='menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
+  CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; S.menuShop='tea'; S.cart={}; S.navStack=[]; S.page = c==='Oldies' ? 'sr-home' : 'menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
 }
@@ -1554,6 +1554,7 @@ function pageMenuCamp() {
 // SR LINK (?sr) — Oldies campers only: greeting, then straight to the Oldies menu
 function pageSrHome() {
   const pg = div({});
+  if (!S.srMode) pg.appendChild(menuHdr('Oldies', ()=>{ S.page='menu-camp'; render(); }));
   const wrap = div({class:'welcome-wrap'});
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
   wrap.appendChild(el('p',{class:'welcome-sub'},'How are you today?'));
@@ -1566,7 +1567,7 @@ function pageSrHome() {
   wrap.appendChild(col);
   pg.appendChild(wrap); return pg;
 }
-const menuStartBack = () => S.srMode ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
+const menuStartBack = () => (S.srMode || S.menuCamp==='Oldies') ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
 
 // CUSTOMER MENU — grid of menu boxes, tap + to add
 function pageMenu() {
