@@ -1504,7 +1504,7 @@ const hasPrice = m => m && m.credits!=null && m.credits!=='';
 function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea')); }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
 function menuCartLines() {
-  return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isRedeem(m) && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
+  return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
 }
 function menuCartCount() { return menuCartLines().reduce((s,l)=>s+l.q, 0); }
 function menuCartCredits() { return menuCartLines().reduce((s,l)=>s+(Number(l.m.credits)||0)*l.q, 0); }
@@ -1605,7 +1605,7 @@ function pageMenu() {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (m.description) info.appendChild(div({class:'menu-desc'},m.description));
     if (!red || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
-    if (red || out) { card.appendChild(info); grid.appendChild(card); return; }   // for show only — no + / −
+    if (out) { card.appendChild(info); grid.appendChild(card); return; }   // sold out — no + / −
     const qr = div({class:'qty-row'});
     const n = el('div',{class:'qty-n'},String(S.cart[m.id]||0));
     const minus = el('button',{class:'qty-btn'},'−');
@@ -1760,6 +1760,7 @@ const ecPerCp = () => Number((S.tuck||{}).ecPerCp) || 0;
 const nameKey = (tribe, name) => `${tribe}|${String(name||'').trim().replace(/\s+/g,' ').toLowerCase()}`;
 function loanNow(o) {
   const base = Number(o.totalCredits)||0;
+  if (o.interestWaived) return base;
   const days = Math.max(0, campDay() - (Number(o.campDay)||1));
   return base + days * Math.ceil(base * PAYLATER_RATE);
 }
@@ -1792,7 +1793,7 @@ function tribeTotals(tribe) {
   const spentNow = S.orders.filter(o => !o.payLater && o.status!=='cancelled' && o.tribe===tribe && ledgerCampOk(o)).reduce((s,o)=>s+(Number(o.totalCredits)||0), 0);
   const repaid = repayEntries().filter(r => r.tribe===tribe).reduce((s,r)=>s+(Number(r.amt)||0), 0);
   const owes = debtors().filter(d => d.tribe===tribe).reduce((s,d)=>s+d.owes, 0);
-  return { ec: sum('EC') - spentNow - repaid, cp: sum('CP') + ecIssuedPos, owes, spent: spentNow + repaid };
+  return { ec: sum('EC'), cp: sum('CP') + ecIssuedPos, owes, spent: spentNow + repaid };
 }
 function subscribeLedger() {
   if (S.ledgerUnsub || !S.db) return;
@@ -1811,6 +1812,17 @@ async function addLedgerEntry(field, entry) {
   try { await ledgerDoc().set({ [field]: firebase.firestore.FieldValue.arrayUnion(e) }, { merge:true }); }
   catch(err) { console.error(err); toast('Error saving. Try again.'); S.ledger[field] = (S.ledger[field]||[]).filter(x => x.id!==e.id); rerenderKeepScroll(); }
 }
+async function setInterestWaived(o, waived) {
+  o.interestWaived = waived; rerenderKeepScroll();
+  try { await S.db.collection('orders').doc(o.orderId).set({ interestWaived: waived }, { merge:true }); toast(waived ? `Interest waived on ${o.orderId}.` : `Interest back on ${o.orderId}.`); }
+  catch(err) { console.error(err); o.interestWaived = !waived; rerenderKeepScroll(); toast('Error saving. Try again.'); }
+}
+async function undoRepayment(r) {
+  S.ledger.repayments = (S.ledger.repayments||[]).filter(x => x.id!==r.id); rerenderKeepScroll();
+  try { await ledgerDoc().set({ repayments: firebase.firestore.FieldValue.arrayRemove(r) }, { merge:true }); toast('Repayment removed.'); }
+  catch(err) { console.error(err); toast('Error saving. Try again.'); }
+}
+const loanItems = o => (o.items||[]).map(li => `${li.qty}× ${li.name}`).join(', ');
 const fmtWhen = e => `Day ${e.day||'?'}, ${new Date(e.ts||0).toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit'})}`;
 
 function ledgerCampPills(body) {
@@ -1862,7 +1874,7 @@ function pageCurrency() {
   if (!tribe) { pg.appendChild(body); return pg; }
   S.ledgerTribe = tribe;
   const tt = tribeTotals(tribe);
-  body.appendChild(statBox([[tt.ec,'Edge Credits'],[tt.owes,'Owes (EC)','red'],[tt.cp,'Championship Points']]));
+  body.appendChild(statBox([[tt.ec,'EC issued'],[tt.owes,'Owes (EC)','red'],[tt.cp,'Championship Points']]));
 
   const seg = div({class:'seg',style:{marginBottom:'16px'}});
   [['EC','Edge Credits'],['CP','Championship Points']].forEach(([u,lbl]) =>
@@ -1912,7 +1924,7 @@ function pageTribeLedger() {
     catch(err) { console.error(err); toast('Error saving.'); }
   };
   body.appendChild(field('Exchange rate (EC per 1 CP)', rate));
-  body.appendChild(el('p',{class:'field-hint'},`Edge Credits = issued − tuck shop & prom spending. Every EC issued also adds the same CP. At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off.`));
+  body.appendChild(el('p',{class:'field-hint'},`Every EC issued also adds the same CP. Spent = Pay Now orders + Pay Later repayments. Tap Owes to see who owes what. At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off.`));
   const tribes = tribesFor(S.ledgerCamp);
   if (!tribes.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},`No ${S.ledgerCamp} tribes yet. Add them in Settings → Tuck Shop.`));
   const r = ecPerCp();
@@ -1922,14 +1934,14 @@ function pageTribeLedger() {
     const tile = div({style:{background:'#fff',border:'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px'}});
     tile.appendChild(div({style:{fontSize:'15px',fontWeight:'700',lineHeight:'1.25'}},t));
     const ecBox = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'12px 10px',textAlign:'center'}});
-    ecBox.appendChild(div({style:{fontSize:'30px',fontWeight:'800',lineHeight:'1',color:tt.ec<0?'var(--red)':'#111'}},String(tt.ec)));
-    ecBox.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},'Edge Credits'));
+    ecBox.appendChild(div({style:{fontSize:'30px',fontWeight:'800',lineHeight:'1',color:'#111'}},String(tt.ec)));
+    ecBox.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},'EC issued'));
     tile.appendChild(ecBox);
-    const row = div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}});
-    [[tt.cp,'CP','#111'],[tt.owes,'Owes',tt.owes>0?'var(--red)':'#111']].forEach(([n,lbl,col]) => {
-      const b = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'10px 6px',textAlign:'center'}});
-      b.appendChild(div({style:{fontSize:'20px',fontWeight:'700',lineHeight:'1',color:col}},String(n)));
-      b.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},lbl));
+    const row = div({style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'6px'}});
+    [[tt.cp,'CP','#111',null],[tt.spent,'Spent','#111',null],[tt.owes,tt.owes>0?'Owes →':'Owes',tt.owes>0?'var(--red)':'#111',tt.owes>0?()=>{ S.ledgerTribe=t; S.repayKey=null; go('repay'); }:null]].forEach(([n,lbl,col,tap]) => {
+      const b = el(tap?'button':'div',{style:{background:tap?'#FEE2E2':'#F5F5F5',border:'none',borderRadius:'10px',padding:'10px 4px',textAlign:'center',fontFamily:'inherit',cursor:tap?'pointer':'default'},onclick:tap||undefined});
+      b.appendChild(div({style:{fontSize:'19px',fontWeight:'700',lineHeight:'1',color:col}},String(n)));
+      b.appendChild(div({class:'stat-label',style:{marginTop:'4px',color:tap?'var(--red)':undefined}},lbl));
       row.appendChild(b);
     });
     tile.appendChild(row);
@@ -1962,11 +1974,11 @@ function pageRepay() {
     const list = debtors().filter(x => x.tribe===tribe).sort((a,b)=>b.owes-a.owes || a.name.localeCompare(b.name));
     if (!list.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},'Nobody in this tribe has used Pay Later.'));
     list.forEach(x => {
-      const shops = [...new Set(x.loans.map(o => SHOPS[o.shop==='prom'?'prom':'tea']))].join(' + ');
+      const shops = x.loans.map(o => `${loanItems(o)} (${o.shop==='prom'?'Prom':'Tea'})`).join(' · ');
       const c = div({class:'card',style:{display:'flex',alignItems:'center',gap:'10px'},onclick:()=>{ S.repayKey=x.key; S.repayAmt=''; render(); }});
       const l = div({style:{flex:'1',minWidth:'0'}});
       l.appendChild(div({class:'card-name',style:{marginBottom:'2px'}},x.name||'(no name)'));
-      l.appendChild(div({style:{fontSize:'13px',color:'var(--gray)'}},shops));
+      l.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',lineHeight:'1.4'}},shops));
       c.appendChild(l);
       c.appendChild(div({style:{fontSize:'18px',fontWeight:'700',color:x.owes>0?'var(--red)':'var(--green)'}},x.owes>0?`${x.owes} EC`:'Paid'));
       body.appendChild(c);
@@ -1982,16 +1994,23 @@ function pageRepay() {
     const now = loanNow(o), base = Number(o.totalCredits)||0;
     const it = div({class:'log-item'});
     const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
-    top.appendChild(div({class:'log-borrower'},(o.items||[]).map(li=>`${li.qty} × ${li.name}`).join(', ')));
+    top.appendChild(div({class:'log-borrower'},loanItems(o)));
     top.appendChild(div({class:'log-borrower',style:{whiteSpace:'nowrap'}},`${now} EC`));
     it.appendChild(top);
-    it.appendChild(div({class:'log-meta'},`${SHOPS[o.shop==='prom'?'prom':'tea']} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${now>base?` + ${now-base} interest`:', no interest yet'}`));
+    const days = Math.max(0, campDay() - (Number(o.campDay)||1));
+    const intTxt = o.interestWaived ? ', interest waived' : now>base ? ` + ${now-base} interest` : ', no interest yet';
+    it.appendChild(div({class:'log-meta'},`${SHOPS[o.shop==='prom'?'prom':'tea']} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${intTxt}`));
+    if (days>0 || o.interestWaived) it.appendChild(el('button',{class:'pill'+(o.interestWaived?' active':''),style:{marginTop:'8px'},onclick:()=>setInterestWaived(o, !o.interestWaived)},o.interestWaived ? 'Interest waived · tap to charge again' : 'Waive interest'));
     body.appendChild(it);
   });
   d.paid.sort((a,b)=>(a.ts||0)-(b.ts||0)).forEach(p => {
     const it = div({class:'log-item',style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
     it.appendChild(div({style:{color:'var(--green)',fontWeight:'600',fontSize:'14px'}},`Paid back at ${p.at} · ${fmtWhen(p)}`));
-    it.appendChild(div({style:{color:'var(--green)',fontWeight:'700',whiteSpace:'nowrap'}},`−${p.amt} EC`));
+    const right = div({style:{display:'flex',alignItems:'center',gap:'8px'}});
+    right.appendChild(div({style:{color:'var(--green)',fontWeight:'700',whiteSpace:'nowrap'}},`−${p.amt} EC`));
+    const armed = S.undoArm===p.id;
+    right.appendChild(el('button',{class:'pill'+(armed?' active':''),onclick:()=>{ if (armed) { S.undoArm=null; undoRepayment(p); } else { S.undoArm=p.id; rerenderKeepScroll(); } }},armed?'Tap again':'Undo'));
+    it.appendChild(right);
     body.appendChild(it);
   });
 
@@ -2288,7 +2307,7 @@ function pageMenuEdit() {
   body.appendChild(field('Shop', sel(SHOPS[menuShop(f)], Object.values(SHOPS), v=>{ f.shop = v===SHOPS.prom ? 'prom' : 'tea'; })));
   if (!f.kind) f.kind = 'Orderable';
   body.appendChild(field('Type', sel(f.kind, ['Orderable','Redeemable'], v=>{ f.kind=v; render(); })));
-  if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box, for show only — campers can\'t add it to an order.'));
+  if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box. Campers can add it to an order like any other item.'));
   const cr = el('input',{type:'number',min:'0',step:'1',placeholder:f.kind==='Redeemable'?'Leave blank to hide the price':'0'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
   body.appendChild(field(f.kind==='Redeemable' ? 'Price (Edge Credits, optional)' : 'Price (Edge Credits)', cr));
   const ta = el('textarea',{placeholder:'What\'s in it — shown to customers'}); ta.value = f.description||''; ta.oninput = e=>f.description=e.target.value;
