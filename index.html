@@ -1507,7 +1507,10 @@ function menuCartLines() {
   return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
 }
 function menuCartCount() { return menuCartLines().reduce((s,l)=>s+l.q, 0); }
-function menuCartCredits() { return menuCartLines().reduce((s,l)=>s+(Number(l.m.credits)||0)*l.q, 0); }
+function menuCartCredits() { return menuCartLines().filter(l=>!isRedeem(l.m)).reduce((s,l)=>s+(Number(l.m.credits)||0)*l.q, 0); }
+const REDEEM_WITH = { amulet:'Amulet', special:'Special' };
+const cartHasRedeem = () => menuCartLines().some(l=>isRedeem(l.m));
+const cartHasPaid = () => menuCartLines().some(l=>!isRedeem(l.m));
 const fmtCr = n => { n = Number(n)||0; return `${n} Edge Credit${n===1?'':'s'}`; };
 // Live updates shouldn't throw the reader back to the top of the page
 function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -1587,7 +1590,7 @@ function pageMenu() {
   const updateBar = () => {
     const n = menuCartCount();
     bar.innerHTML = ''; bar.style.display = n ? 'flex' : 'none';
-    bar.appendChild(div({class:'cart-bar-info'},`${n} item${n===1?'':'s'} · ${fmtCr(menuCartCredits())}`));
+    bar.appendChild(div({class:'cart-bar-info'},`${n} item${n===1?'':'s'} · ${cartHasPaid() ? fmtCr(menuCartCredits()) : 'Redeemable'}`));
     bar.appendChild(el('button',{class:'cart-bar-btn',onclick:()=>go('menu-checkout')},'Review Order →'));
   };
   items.forEach(m => {
@@ -1638,7 +1641,7 @@ function pageMenuCheckout() {
     if (l.m.photoUrl) row.appendChild(el('img',{src:l.m.photoUrl,alt:l.m.name}));
     const info = div({class:'cart-line-info'});
     info.appendChild(div({class:'cart-line-name'},l.m.name));
-    info.appendChild(div({class:'cart-line-price'},`${fmtCr(l.m.credits)} each`));
+    info.appendChild(div({class:'cart-line-price'},isRedeem(l.m) ? 'Redeemable' : `${fmtCr(l.m.credits)} each`));
     row.appendChild(info);
     const qr = div({class:'qty-row',style:{marginTop:'0'}});
     qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]--; if (!S.cart[l.m.id]) delete S.cart[l.m.id]; render(); }},'−'));
@@ -1668,8 +1671,19 @@ function pageMenuCheckout() {
   const nameInp = inp('text', S.orderForm.name, '', v=>{ S.orderForm.name=v; S._payNote && S._payNote(); });
   body.appendChild(field('Your Name', nameInp));
 
-  body.appendChild(el('div',{class:'section-title',style:{marginTop:'6px'}},'How are you paying?'));
-  if (pastCutoff()) S.orderForm.pay = 'now';
+  if (cartHasRedeem()) {
+    body.appendChild(el('div',{class:'section-title',style:{marginTop:'6px'}},'How are you redeeming?'));
+    const rg = div({class:'loc-grid',style:{marginBottom:'16px'}});
+    Object.entries(REDEEM_WITH).forEach(([k,lbl]) => {
+      const b = el('button',{class:'loc-btn'+(S.orderForm.redeem===k?' sel':'')},lbl);
+      b.onclick = () => { S.orderForm.redeem = k; rg.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
+      rg.appendChild(b);
+    });
+    body.appendChild(rg);
+  }
+  const showPay = cartHasPaid();
+  if (showPay) body.appendChild(el('div',{class:'section-title',style:{marginTop:'6px'}},'How are you paying?'));
+  if (pastCutoff() || !showPay) S.orderForm.pay = 'now';
   const payGrid = div({class:'loc-grid'});
   const payNote = div({});
   const drawNote = () => {
@@ -1696,7 +1710,7 @@ function pageMenuCheckout() {
     b.onclick = () => { if (off) { toast('Pay Later is closed.'); return; } S.orderForm.pay = k; payGrid.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); drawNote(); };
     payGrid.appendChild(b);
   });
-  body.appendChild(payGrid); drawNote(); body.appendChild(payNote);
+  if (showPay) { body.appendChild(payGrid); drawNote(); body.appendChild(payNote); }
 
   if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
   else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doMenuOrder()},'Place Order'));
@@ -1710,6 +1724,9 @@ async function doMenuOrder() {
   if (!tribe) { toast('Pick your tribe.'); return; }
   const name = (S.orderForm.name||'').trim();
   if (!name) { toast('Enter your name.'); return; }
+  const hasRed = cartHasRedeem(), hasPaid = cartHasPaid();
+  if (hasRed && !REDEEM_WITH[S.orderForm.redeem]) { toast('Pick Amulet or Special.'); return; }
+  const payLater = hasPaid && S.orderForm.pay==='later' && !pastCutoff();
   S.loading = true; render();
   try {
     const orderId = await nextId('orders');
@@ -1717,12 +1734,12 @@ async function doMenuOrder() {
     await S.db.collection('orders').doc(orderId).set({
       orderId, camp:S.menuCamp||'', year:tuckYear(), campLabel:campLabel(S.menuCamp),
       tribe, name:(S.orderForm.name||'').trim(),
-      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, credits:Number(l.m.credits)||0 })),
+      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, credits:isRedeem(l.m)?0:(Number(l.m.credits)||0), ...(isRedeem(l.m)?{redeem:true}:{}) })),
       totalCredits: menuCartCredits(),
-      shop: S.menuShop||'tea', payLater: S.orderForm.pay==='later' && !pastCutoff(), campDay: campDay(),
+      shop: S.menuShop||'tea', payLater, campDay: campDay(), redeemWith: hasRed ? REDEEM_WITH[S.orderForm.redeem] : null,
       status:'pending', createdAt:firebase.firestore.Timestamp.now(), doneAt:null
     });
-    S.placedTotal = menuCartCredits(); S.placedPayLater = S.orderForm.pay==='later' && !pastCutoff();
+    S.placedTotal = menuCartCredits(); S.placedPayLater = payLater;
     S.placedOrderId = orderId; S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' };
     S.navStack = []; S.page = 'menu-ok';
   } catch(e) { console.error(e); toast('Error placing order. Try again.'); }
@@ -2094,6 +2111,7 @@ function orderTicket(o, done) {
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
   if (o.shop==='prom') top.appendChild(el('span',{class:'badge',style:{background:'#FCE7F3',color:'#9D174D'}},'Prom Night Cart'));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
+  if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
   card.appendChild(top);
   if (done) card.appendChild(div({class:'order-meta'},`Ordered ${fmtDateTime(o.createdAt)} · done ${fmtDateTime(o.doneAt)}`));
   else {
