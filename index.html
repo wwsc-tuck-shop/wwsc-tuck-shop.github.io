@@ -1658,14 +1658,15 @@ function pageMenuCheckout() {
     const grid = div({class:'tribe-grid'});
     tribes.forEach(t => {
       const b = el('button',{class:'loc-btn'+(S.orderForm.tribe===t?' sel':'')},t);
-      b.onclick = () => { S.orderForm.tribe = t; grid.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
+      b.onclick = () => { S.orderForm.tribe = t; setTimeout(()=>S._payNote && S._payNote(),0); grid.querySelectorAll('.loc-btn').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
       grid.appendChild(b);
     });
     body.appendChild(grid);
   } else {
     body.appendChild(field('Tribe', inp('text', S.orderForm.tribe, '', v=>S.orderForm.tribe=v)));
   }
-  body.appendChild(field('Your Name', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
+  const nameInp = inp('text', S.orderForm.name, '', v=>{ S.orderForm.name=v; S._payNote && S._payNote(); });
+  body.appendChild(field('Your Name', nameInp));
 
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'6px'}},'How are you paying?'));
   if (pastCutoff()) S.orderForm.pay = 'now';
@@ -1673,9 +1674,22 @@ function pageMenuCheckout() {
   const payNote = div({});
   const drawNote = () => {
     payNote.innerHTML = '';
-    if (S.orderForm.pay==='later') payNote.appendChild(div({class:'alert al-red'},
+    if (S.orderForm.pay!=='later') return;
+    payNote.appendChild(div({class:'alert al-red'},
       `+5% of the price for every day you haven't paid. Not paid by Day ${CUTOFF_DAY}, 2PM → your tribe loses Championship Points.`));
+    const tribe = (S.orderForm.tribe||'').trim();
+    if (!tribe) return;
+    const seen = {}; S.orders.filter(o => o.payLater && o.status!=='cancelled' && o.tribe===tribe && o.camp===S.menuCamp && Number(o.year)===Number(tuckYear()) && (o.name||'').trim())
+      .forEach(o => { const k = nameKey(tribe, o.name); if (!seen[k]) seen[k] = o.name.trim(); });
+    const names = Object.values(seen);
+    if (!names.length) return;
+    const typed = nameKey(tribe, S.orderForm.name);
+    payNote.appendChild(div({style:{fontSize:'13px',fontWeight:'600',color:'var(--gray)',margin:'4px 0 8px'}},'Already on Pay Later? Tap your name so it all adds up:'));
+    const chips = div({class:'pills',style:{marginBottom:'16px'}});
+    names.forEach(n => chips.appendChild(el('span',{class:'pill'+(nameKey(tribe,n)===typed?' active':''),onclick:()=>{ S.orderForm.name = n; const i = nameInp.tagName==='INPUT' ? nameInp : nameInp.querySelector('input'); if (i) i.value = n; drawNote(); }},n)));
+    payNote.appendChild(chips);
   };
+  S._payNote = drawNote;
   [['now','Pay Now'],['later','Pay Later']].forEach(([k,lbl]) => {
     const off = k==='later' && pastCutoff();
     const b = el('button',{class:'loc-btn'+(S.orderForm.pay===k?' sel':''),style:off?{opacity:'.45',cursor:'not-allowed'}:{}},lbl);
@@ -1757,13 +1771,14 @@ function campDay() {
 const promOpen = () => campDay() <= PROM_LAST_DAY;
 const pastCutoff = () => campDay() > CUTOFF_DAY || (campDay()===CUTOFF_DAY && new Date().getHours() >= CUTOFF_HOUR);
 const ecPerCp = () => Number((S.tuck||{}).ecPerCp) || 0;
-const nameKey = (tribe, name) => `${tribe}|${String(name||'').trim().replace(/\s+/g,' ').toLowerCase()}`;
+const nameKey = (tribe, name) => `${tribe}|${String(name||'').toLowerCase().replace(/[^a-z0-9\u00C0-\uFFFF]/g,'')}`;
 function loanNow(o) {
   const base = Number(o.totalCredits)||0;
   if (o.interestWaived) return base;
   const days = Math.max(0, campDay() - (Number(o.campDay)||1));
-  return base + days * Math.ceil(base * PAYLATER_RATE);
+  return base + base * PAYLATER_RATE * days;   // exact; only a person's total is rounded
 }
+const fmtNum = n => String(Math.round(n*100)/100);
 const ledgerCampOk = x => (x.camp||'')===S.ledgerCamp && Number(x.year)===Number(tuckYear());
 function tribesFor(camp) { return ((S.tuck||{}).tribes||{})[camp] || []; }
 function currencyEntries() { return ((S.ledger||{}).currency||[]).filter(ledgerCampOk); }
@@ -1776,9 +1791,9 @@ function debtors() {
     if (!map[k]) map[k] = { key:k, tribe:o.tribe, name:(o.name||'').trim(), loans:[], paid:[] };
     map[k].loans.push(o);
   });
-  repayEntries().forEach(r => { if (map[r.key]) map[r.key].paid.push(r); });
+  repayEntries().forEach(r => { const k = nameKey(r.tribe, r.name); if (map[k]) map[k].paid.push(r); });
   Object.values(map).forEach(d => {
-    d.borrowed = d.loans.reduce((s,o)=>s+loanNow(o), 0);
+    d.borrowed = Math.round(d.loans.reduce((s,o)=>s+loanNow(o), 0));
     d.repaid = d.paid.reduce((s,r)=>s+(Number(r.amt)||0), 0);
     d.owes = Math.max(0, d.borrowed - d.repaid);
   });
@@ -1995,10 +2010,10 @@ function pageRepay() {
     const it = div({class:'log-item'});
     const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
     top.appendChild(div({class:'log-borrower'},loanItems(o)));
-    top.appendChild(div({class:'log-borrower',style:{whiteSpace:'nowrap'}},`${now} EC`));
+    top.appendChild(div({class:'log-borrower',style:{whiteSpace:'nowrap'}},`${fmtNum(now)} EC`));
     it.appendChild(top);
     const days = Math.max(0, campDay() - (Number(o.campDay)||1));
-    const intTxt = o.interestWaived ? ', interest waived' : now>base ? ` + ${now-base} interest` : ', no interest yet';
+    const intTxt = o.interestWaived ? ', interest waived' : now>base ? ` + ${fmtNum(now-base)} interest` : ', no interest yet';
     it.appendChild(div({class:'log-meta'},`${SHOPS[o.shop==='prom'?'prom':'tea']} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${intTxt}`));
     if (days>0 || o.interestWaived) it.appendChild(el('button',{class:'pill'+(o.interestWaived?' active':''),style:{marginTop:'8px'},onclick:()=>setInterestWaived(o, !o.interestWaived)},o.interestWaived ? 'Interest waived · tap to charge again' : 'Waive interest'));
     body.appendChild(it);
