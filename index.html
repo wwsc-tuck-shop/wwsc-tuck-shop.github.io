@@ -188,7 +188,7 @@ body{font-family:'Montserrat',sans-serif;background:#fff;color:#000;min-height:1
 .qty-btn:active{background:var(--navy);color:#fff}
 .qty-btn:disabled{border-color:var(--border);color:var(--border);cursor:default}
 .qty-n{min-width:34px;text-align:center;font-size:17px;font-weight:800}
-.cart-bar{position:fixed;bottom:72px;left:12px;right:12px;border-radius:14px;background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;z-index:50;box-shadow:0 -6px 24px rgba(0,0,0,.15)}
+.cart-bar{position:fixed;bottom:0;left:0;right:0;border-radius:14px 14px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))!important;background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;z-index:50;box-shadow:0 -6px 24px rgba(0,0,0,.15)}
 .cart-bar-info{font-size:15px;font-weight:700}
 .cart-bar-btn{background:#fff;color:var(--navy);border:none;border-radius:10px;padding:12px 22px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
 .cart-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
@@ -1574,7 +1574,7 @@ function pageMenu() {
   if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
   const pg = div({});
   pg.appendChild(menuHdr(S.menuShop==='prom' ? 'Prom Night Cart' : S.menuCamp==='Oldies' ? 'Japanese Tea Shop' : `Tuck Shop · ${S.menuCamp}`, menuStartBack()));
-  const body = div({class:'page',style:{paddingBottom:'180px'}});
+  const body = div({class:'page',style:{paddingBottom:'120px'}});
   const items = visibleMenu();
   if (!items.length) {
     body.appendChild(el('p',{style:{color:'var(--gray)',textAlign:'center',padding:'50px 0'}},'The menu isn\'t up yet. Check back soon!'));
