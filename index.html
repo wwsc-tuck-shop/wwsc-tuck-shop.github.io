@@ -2232,7 +2232,7 @@ function kitchenMake(body) {
   kitchenCampPills(body);
   kitchenShopPills(body);
 
-  const pending = S.orders.filter(o => o.status==='pending' && kitchenCampOk(o.camp) && kitchenShopOk(o));
+  const pending = S.orders.filter(o => o.status==='pending' && kitchenCampOk(o.camp) && kitchenShopOk(o)).sort((a,b) => tsMs(b.createdAt)-tsMs(a.createdAt));
   const agg = {};
   pending.forEach(o => (o.items||[]).forEach(li => { agg[li.name] = (agg[li.name]||0) + (li.qty||0); }));
   body.appendChild(el('div',{class:'section-title'},'To make now'));
@@ -2265,7 +2265,7 @@ function kitchenMake(body) {
   });
   body.appendChild(tickets);
 
-  const allDone = S.orders.filter(o => o.status==='done' && kitchenCampOk(o.camp) && kitchenShopOk(o)).sort((a,b) => tsMs(b.doneAt)-tsMs(a.doneAt));
+  const allDone = S.orders.filter(o => o.status==='done' && kitchenCampOk(o.camp) && kitchenShopOk(o)).sort((a,b) => tsMs(b.createdAt)-tsMs(a.createdAt));
   const done = S.showAllDone ? allDone : allDone.slice(0,5);
   if (done.length) {
     body.appendChild(div({class:'divider'}));
