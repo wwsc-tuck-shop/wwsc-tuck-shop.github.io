@@ -1835,7 +1835,7 @@ function subscribeLedger() {
     if (LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
   }, err => console.error('ledger listener', err));
 }
-const LEDGER_PAGES = ['ledger','currency','tribe-ledger','repay'];
+const LEDGER_PAGES = ['ledger','currency','tribe-ledger','owing','repay'];
 async function addLedgerEntry(field, entry) {
   const e = { id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`, camp:S.ledgerCamp, year:tuckYear(), day:campDay(), ts:Date.now(), ...entry };
   S.ledger = S.ledger || {};
@@ -1887,7 +1887,7 @@ function pageLedger() {
   const body = div({class:'page page-narrow'});
   ledgerCampPills(body);
   body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},`Day ${campDay()} of camp`));
-  [['Currency Management','currency'],['Tribe Currency Ledger','tribe-ledger'],['Record Repayment','repay']].forEach(([lbl,pgName]) =>
+  [['Currency Management','currency'],['Tribe Currency Ledger','tribe-ledger'],['Who Owes What','owing'],['Record Repayment','repay']].forEach(([lbl,pgName]) =>
     body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'12px'},onclick:()=>{ S.repayKey=null; go(pgName); }},lbl)));
   pg.appendChild(body); return pg;
 }
@@ -1985,6 +1985,98 @@ function pageTribeLedger() {
     bento.appendChild(tile);
   });
   body.appendChild(bento);
+  pg.appendChild(body); return pg;
+}
+
+
+// WHO OWES WHAT — one snapshot of every unpaid Pay Later debt, ready to send to tribe leaders
+function owingRows(tribe) {
+  return debtors().filter(d => d.owes > 0 && (!tribe || d.tribe===tribe)).map(d => {
+    const loans = d.loans.slice().sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).map(o => {
+      const base = Number(o.totalCredits)||0, now = loanNow(o);
+      return { o, base, interest: now-base, what: loanItems(o), shop: o.shop==='prom'?'Prom':'Tea', day: o.campDay||1 };
+    });
+    const base = loans.reduce((s,l)=>s+l.base,0);
+    return { ...d, loanRows: loans, base, interest: d.borrowed - base };
+  }).sort((a,b)=>b.owes-a.owes || a.name.localeCompare(b.name));
+}
+function owingText(tribe) {
+  const tribes = tribe ? [tribe] : tribesFor(S.ledgerCamp);
+  const rows = owingRows(tribe);
+  const date = new Date().toLocaleDateString('en-MY',{day:'numeric',month:'short'});
+  const out = [`*Pay Later: who owes what*`, `${S.ledgerCamp} · Day ${campDay()} · ${date}`, `Pay back at the Japanese Tea Shop or Prom Night Cart by Day ${CUTOFF_DAY}, 2PM, or the tribe loses Championship Points.`];
+  if (!rows.length) { out.push('', 'Nobody owes anything 🎉'); return out.join('\n'); }
+  tribes.forEach(t => {
+    const tr = rows.filter(r => r.tribe===t);
+    if (!tr.length) return;
+    out.push('', `*${t}* · ${tr.reduce((s,r)=>s+r.owes,0)} EC owed`);
+    tr.forEach(r => {
+      out.push(`• ${r.name}: *${r.owes} EC*${r.repaid?` (paid ${r.repaid} back already)`:''}`);
+      r.loanRows.forEach(l => out.push(`   – ${l.what} (${l.shop}, Day ${l.day}): ${l.base} EC${l.o.interestWaived?' · interest waived':l.interest>0?` + ${fmtNum(l.interest)} interest`:''}`));
+    });
+  });
+  return out.join('\n');
+}
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch(e) { const ta = el('textarea',{style:{position:'fixed',opacity:'0'}}); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(_){} ta.remove(); }
+  toast('Copied. Paste it into WhatsApp.');
+}
+function pageOwing() {
+  subscribeLedger();
+  const pg = div({});
+  pg.appendChild(hdr('Who Owes What', null, ()=>{ S.page='ledger'; render(); }));
+  const body = div({class:'page page-narrow'});
+  ledgerCampPills(body);
+  const tribes = tribesFor(S.ledgerCamp);
+  if (S.owingTribe && !tribes.includes(S.owingTribe)) S.owingTribe = null;
+  const fp = div({class:'pills',style:{marginBottom:'16px'}});
+  fp.appendChild(el('span',{class:'pill'+(!S.owingTribe?' active':''),onclick:()=>{ S.owingTribe=null; rerenderKeepScroll(); }},'All tribes'));
+  tribes.forEach(t => fp.appendChild(el('span',{class:'pill'+(S.owingTribe===t?' active':''),onclick:()=>{ S.owingTribe=t; rerenderKeepScroll(); }},t)));
+  body.appendChild(fp);
+
+  const rows = owingRows(S.owingTribe);
+  const tot = rows.reduce((a,r)=>({ owes:a.owes+r.owes, base:a.base+r.base, interest:a.interest+r.interest, repaid:a.repaid+r.repaid }), {owes:0,base:0,interest:0,repaid:0});
+  body.appendChild(statBox([[tot.owes,'Owed now','red'],[rows.length,'People'],[tot.interest,'Interest']]));
+
+  const btns = div({class:'btn-row',style:{marginBottom:'22px'}});
+  const label = S.owingTribe ? `Copy for ${S.owingTribe}` : 'Copy for all TLs';
+  btns.appendChild(el('button',{class:'btn btn-navy',onclick:()=>copyText(owingText(S.owingTribe))},label));
+  if (navigator.share) btns.appendChild(el('button',{class:'btn btn-outline',onclick:()=>navigator.share({ text: owingText(S.owingTribe) }).catch(()=>{})},'Share'));
+  body.appendChild(btns);
+
+  if (!rows.length) { body.appendChild(el('p',{style:{color:'var(--gray)',textAlign:'center',padding:'30px 0'}},'Nobody owes anything.')); pg.appendChild(body); return pg; }
+  (S.owingTribe ? [S.owingTribe] : tribes).forEach(t => {
+    const tr = rows.filter(r => r.tribe===t);
+    if (!tr.length) return;
+    const head = div({style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',margin:'18px 0 8px'}});
+    head.appendChild(div({class:'section-title',style:{margin:'0'}},t));
+    head.appendChild(div({style:{fontWeight:'700',color:'var(--red)'}},`${tr.reduce((s,r)=>s+r.owes,0)} EC`));
+    body.appendChild(head);
+    tr.forEach(r => {
+      const c = div({class:'card',style:{cursor:'pointer'},onclick:()=>{ S.ledgerTribe=r.tribe; S.repayKey=r.key; S.repayAmt=''; go('repay'); }});
+      const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',marginBottom:'8px'}});
+      top.appendChild(div({class:'card-name',style:{margin:'0'}},r.name||'(no name)'));
+      top.appendChild(div({style:{fontSize:'18px',fontWeight:'800',color:'var(--red)',whiteSpace:'nowrap'}},`${r.owes} EC`));
+      c.appendChild(top);
+      r.loanRows.forEach(l => {
+        const line = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px',padding:'6px 0',borderTop:'1px solid var(--border)'}});
+        const left = div({style:{minWidth:'0'}});
+        left.appendChild(div({style:{fontWeight:'600'}},l.what));
+        left.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},`${l.shop === 'Prom' ? 'Prom Night Cart' : 'Japanese Tea Shop'} · Day ${l.day} · ${l.o.orderId}`));
+        line.appendChild(left);
+        line.appendChild(div({style:{textAlign:'right',whiteSpace:'nowrap'}},
+          l.o.interestWaived ? `${l.base} EC · waived` : l.interest>0 ? `${l.base} + ${fmtNum(l.interest)}` : `${l.base} EC`));
+        c.appendChild(line);
+      });
+      const foot = [];
+      if (r.interest>0) foot.push(`Interest ${r.interest} EC`);
+      if (r.repaid>0) foot.push(`Paid back ${r.repaid} EC`);
+      if (foot.length) c.appendChild(div({style:{fontSize:'12px',fontWeight:'600',color:'var(--gray)',marginTop:'6px'}},foot.join(' · ')));
+      body.appendChild(c);
+    });
+  });
+  body.appendChild(el('p',{class:'field-hint',style:{marginTop:'14px'}},'Tap a person to record a repayment or waive interest.'));
   pg.appendChild(body); return pg;
 }
 
@@ -3447,7 +3539,7 @@ function render() {
     'pin':pagePin,'settings':pageSettings,
     'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
     'kitchen':pageKitchen,'menu-edit':pageMenuEdit,
-    'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'repay':pageRepay,
+    'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'owing':pageOwing,'repay':pageRepay,
     'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
   };
   if (!CUSTOMER_PAGES.includes(S.page) && S.page!=='loading' && S.page!=='setup' && S.db) ensureItems();
