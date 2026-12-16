@@ -1503,6 +1503,13 @@ const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
 function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea')); }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
+const kitchenShopOk = o => !S.kitchenShop || S.kitchenShop==='all' || (o.shop==='prom'?'prom':'tea')===S.kitchenShop;
+function kitchenShopPills(body) {
+  const p = div({class:'pills',style:{marginBottom:'18px'}});
+  p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
+  [['all','All'],['tea',SHOPS.tea],['prom',SHOPS.prom]].forEach(([k,lbl]) => p.appendChild(el('span',{class:'pill'+((S.kitchenShop||'all')===k?' active':''),onclick:()=>{ S.kitchenShop=k; S.showAllDone=false; rerenderKeepScroll(); }},lbl)));
+  body.appendChild(p);
+}
 function menuCartLines() {
   return Object.entries(S.cart).map(([id,q]) => { const m = S.menu.find(x=>x.id===id); return m && q>0 && !isSoldOut(m) ? { m, q } : null; }).filter(Boolean);
 }
@@ -2216,8 +2223,9 @@ function orderTicket(o, done) {
 
 function kitchenMake(body) {
   kitchenCampPills(body);
+  kitchenShopPills(body);
 
-  const pending = S.orders.filter(o => o.status==='pending' && kitchenCampOk(o.camp));
+  const pending = S.orders.filter(o => o.status==='pending' && kitchenCampOk(o.camp) && kitchenShopOk(o));
   const agg = {};
   pending.forEach(o => (o.items||[]).forEach(li => { agg[li.name] = (agg[li.name]||0) + (li.qty||0); }));
   body.appendChild(el('div',{class:'section-title'},'To make now'));
@@ -2250,10 +2258,11 @@ function kitchenMake(body) {
   });
   body.appendChild(tickets);
 
-  const done = S.orders.filter(o => o.status==='done' && kitchenCampOk(o.camp)).sort((a,b) => tsMs(b.doneAt)-tsMs(a.doneAt)).slice(0,5);
+  const allDone = S.orders.filter(o => o.status==='done' && kitchenCampOk(o.camp) && kitchenShopOk(o)).sort((a,b) => tsMs(b.doneAt)-tsMs(a.doneAt));
+  const done = S.showAllDone ? allDone : allDone.slice(0,5);
   if (done.length) {
     body.appendChild(div({class:'divider'}));
-    body.appendChild(el('div',{class:'section-title'},'Just done'));
+    body.appendChild(el('div',{class:'section-title'},S.showAllDone ? `Done (${allDone.length})` : 'Just done'));
     const grid = div({class:'ticket-grid'});
     done.forEach(o => {
       const card = orderTicket(o, true);
@@ -2263,6 +2272,8 @@ function kitchenMake(body) {
       grid.appendChild(card);
     });
     body.appendChild(grid);
+    if (allDone.length > 5) body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginTop:'14px'},onclick:()=>{ S.showAllDone=!S.showAllDone; rerenderKeepScroll(); }},
+      S.showAllDone ? 'Show only the latest 5' : `Show all done orders (${allDone.length})`));
   }
 }
 
@@ -2316,11 +2327,12 @@ function pivotTable(rowsKey, colsKey, lines, rowFmt, colFmt) {
 }
 
 function kitchenSummary(body) {
-  const { camps, lines } = summaryLines();
+  const sl = summaryLines(); const camps = sl.camps, lines = sl.lines.filter(l => kitchenShopOk(l.o));
   if (!S.orders.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'20px 0'}},'No orders yet.')); return; }
   const pills = div({class:'pills'});
   [...camps, 'All'].forEach(c => pills.appendChild(el('span',{class:'pill'+(S.sumCamp===c?' active':''),onclick:()=>{S.sumCamp=c;render();}},c)));
   body.appendChild(pills);
+  kitchenShopPills(body);
 
   const orders = new Set(lines.map(l=>l.o.orderId)).size;
   const sb = div({class:'stat-box'});
