@@ -2174,11 +2174,12 @@ function pageKitchen() {
   pg.appendChild(hdr('Order Management', null, ()=>goWelcome(), '⚙', ()=>checkAdmin(()=>{ S.tuckForm=null; go('settings'); })));
   const body = div({class:'page'});
   const pills = div({class:'pills'});
-  [['make','To Make'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
+  [['make','To Make'],['all','All Orders'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
     pills.appendChild(el('span',{class:'pill'+(S.kitchenTab===k?' active':''),onclick:()=>{S.kitchenTab=k;render();}},lbl)));
   body.appendChild(pills);
   if (S.kitchenTab==='summary') kitchenSummary(body);
   else if (S.kitchenTab==='menu') kitchenMenu(body);
+  else if (S.kitchenTab==='all') kitchenAll(body);
   else kitchenMake(body);
   pg.appendChild(body); return pg;
 }
@@ -2209,6 +2210,7 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
   if (o.shop==='prom') top.appendChild(el('span',{class:'badge',style:{background:'#FCE7F3',color:'#9D174D'}},'Prom Night Cart'));
+  else top.appendChild(el('span',{class:'badge',style:{background:'#E0F2FE',color:'#075985'}},'Japanese Tea Shop'));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
   card.appendChild(top);
@@ -2367,6 +2369,36 @@ function kitchenCampPills(body) {
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
   [...CAMPS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
   body.appendChild(p);
+}
+
+// ALL ORDERS — every order, newest first
+function kitchenAll(body) {
+  kitchenCampPills(body);
+  kitchenShopPills(body);
+  if (!S.allStatus) S.allStatus = 'all';
+  const sp = div({class:'pills',style:{marginBottom:'18px'}});
+  sp.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'STATUS'));
+  [['all','All'],['pending','Waiting'],['done','Done'],['cancelled','Cancelled']].forEach(([k,lbl]) =>
+    sp.appendChild(el('span',{class:'pill'+(S.allStatus===k?' active':''),onclick:()=>{ S.allStatus=k; S.allLimit=30; rerenderKeepScroll(); }},lbl)));
+  body.appendChild(sp);
+  const list = S.orders.filter(o => kitchenCampOk(o.camp) && kitchenShopOk(o) && (S.allStatus==='all' || o.status===S.allStatus))
+    .sort((a,b) => tsMs(b.createdAt)-tsMs(a.createdAt));
+  body.appendChild(el('div',{class:'section-title'},`${list.length} order${list.length===1?'':'s'} · newest first`));
+  if (!list.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'10px 0'}},'No orders here.')); return; }
+  if (!S.allLimit) S.allLimit = 30;
+  const grid = div({class:'ticket-grid'});
+  let lastDay = null;
+  list.slice(0, S.allLimit).forEach(o => {
+    const day = new Date(tsMs(o.createdAt)).toLocaleDateString('en-MY',{weekday:'short',day:'numeric',month:'short'});
+    if (day!==lastDay) { grid.appendChild(div({style:{gridColumn:'1 / -1',fontSize:'13px',fontWeight:'700',color:'var(--gray)',textTransform:'uppercase',letterSpacing:'.5px',marginTop:lastDay?'10px':'0'}},day)); lastDay = day; }
+    const card = orderTicket(o, o.status==='done');
+    const st = { pending:['b-pending','Waiting'], done:['b-fulfilled','Done'], cancelled:['b-cancelled','Cancelled'] }[o.status] || ['b-cancelled',o.status||'—'];
+    card.querySelector('.order-top').appendChild(el('span',{class:'badge '+st[0],style:{marginLeft:'auto'}},st[1]));
+    if (o.status==='cancelled') card.style.opacity = '.6';
+    grid.appendChild(card);
+  });
+  body.appendChild(grid);
+  if (list.length > S.allLimit) body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginTop:'14px'},onclick:()=>{ S.allLimit += 30; rerenderKeepScroll(); }},`Show more (${list.length - S.allLimit} older)`));
 }
 
 // EDIT MENU (admin)
