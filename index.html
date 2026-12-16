@@ -1816,12 +1816,29 @@ function debtors() {
     map[k].loans.push(o);
   });
   repayEntries().forEach(r => { const k = nameKey(r.tribe, r.name); if (map[k]) map[k].paid.push(r); });
-  Object.values(map).forEach(d => {
-    d.borrowed = Math.round(d.loans.reduce((s,o)=>s+loanNow(o), 0));
-    d.repaid = d.paid.reduce((s,r)=>s+(Number(r.amt)||0), 0);
-    d.owes = Math.max(0, d.borrowed - d.repaid);
-  });
+  Object.values(map).forEach(simulateDebt);
   return Object.values(map);
+}
+// Day by day: 5% of what's still unpaid on each order (not the original price) is added at the start of every
+// camp day after the order. Repayments clear interest first, then the oldest order. Waived orders never earn interest.
+function simulateDebt(d) {
+  const today = campDay();
+  const loans = d.loans.map(o => ({ o, base:Number(o.totalCredits)||0, day:Number(o.campDay)||1, principal:Number(o.totalCredits)||0, interest:0 }))
+    .sort((a,b) => a.day-b.day || tsMs(a.o.createdAt)-tsMs(b.o.createdAt));
+  const pays = d.paid.map(p => ({ amt:Number(p.amt)||0, day:Number(p.day)||1, ts:p.ts||0 })).sort((a,b) => a.day-b.day || a.ts-b.ts);
+  let unpaidInt = 0;
+  const first = Math.min(...loans.map(l=>l.day), ...pays.map(p=>p.day), today);
+  for (let day = first; day <= today; day++) {
+    loans.forEach(l => { if (day > l.day && !l.o.interestWaived && l.principal > 0) { const i = l.principal * PAYLATER_RATE; l.interest += i; unpaidInt += i; } });
+    pays.filter(p => p.day===day).forEach(p => {
+      let a = p.amt; const ti = Math.min(a, unpaidInt); unpaidInt -= ti; a -= ti;
+      loans.forEach(l => { if (a <= 0 || l.day > day) return; const t = Math.min(a, l.principal); l.principal -= t; a -= t; });
+    });
+  }
+  d.loanInt = {}; loans.forEach(l => d.loanInt[l.o.orderId] = l.interest);
+  d.borrowed = Math.round(loans.reduce((s,l) => s + l.base + l.interest, 0));
+  d.repaid = d.paid.reduce((s,r)=>s+(Number(r.amt)||0), 0);
+  d.owes = Math.max(0, Math.round(loans.reduce((s,l)=>s+l.principal,0) + unpaidInt));
 }
 // EC: issued in Currency Management, minus Pay Now orders and Pay Later repayments at either shop.
 // CP: every EC issued also adds the same CP, plus any CP given or taken directly.
@@ -2000,7 +2017,7 @@ function pageTribeLedger() {
 function owingRows(tribe) {
   return debtors().filter(d => !tribe || d.tribe===tribe).map(d => {
     const loans = d.loans.slice().sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).map(o => {
-      const base = Number(o.totalCredits)||0, now = loanNow(o);
+      const base = Number(o.totalCredits)||0, now = base + (d.loanInt[o.orderId]||0);
       return { o, base, interest: now-base, what: loanItems(o), shop: o.shop==='prom'?'Prom':'Tea', day: o.campDay||1 };
     });
     const base = loans.reduce((s,l)=>s+l.base,0);
@@ -2127,7 +2144,7 @@ function pageRepay() {
   body.appendChild(statBox([[`${d.owes} EC`,'Owes today, with interest', d.owes>0?'red':'']]));
   body.appendChild(el('div',{class:'section-title'},'Pay Later orders'));
   d.loans.sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).forEach(o => {
-    const now = loanNow(o), base = Number(o.totalCredits)||0;
+    const base = Number(o.totalCredits)||0, now = base + (d.loanInt[o.orderId]||0);
     const it = div({class:'log-item'});
     const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px'}});
     top.appendChild(div({class:'log-borrower'},loanItems(o)));
