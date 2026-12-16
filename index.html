@@ -2318,7 +2318,7 @@ function dayLabel(k) { const [y,m,d] = k.split('-').map(Number); return new Date
 function hourLabel(h) { return `${h%12||12}${h<12?'am':'pm'}`; }
 
 function summaryLines() {
-  const camps = [...new Set(S.orders.map(o => o.campLabel||'(no camp)'))];
+  const camps = [...new Set(S.orders.filter(o => o.status!=='cancelled').map(o => o.campLabel||'(no camp)'))];
   if (!S.sumCamp || (S.sumCamp!=='All' && !camps.includes(S.sumCamp))) { const last = S.orders[S.orders.length-1]; S.sumCamp = last ? (last.campLabel||'(no camp)') : 'All'; }
   const lines = [];
   S.orders.filter(o => o.status!=='cancelled' && (S.sumCamp==='All' || (o.campLabel||'(no camp)')===S.sumCamp)).forEach(o => {
@@ -2397,13 +2397,14 @@ function kitchenCampPills(body) {
 function kitchenAll(body) {
   kitchenCampPills(body);
   kitchenShopPills(body);
-  if (!S.allStatus) S.allStatus = 'all';
+  if (!S.allStatus || S.allStatus==='cancelled') S.allStatus = 'all';
   const sp = div({class:'pills',style:{marginBottom:'18px'}});
   sp.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'STATUS'));
-  [['all','All'],['pending','Waiting'],['done','Done'],['cancelled','Cancelled']].forEach(([k,lbl]) =>
+  [['all','All'],['pending','Waiting'],['done','Done']].forEach(([k,lbl]) =>
     sp.appendChild(el('span',{class:'pill'+(S.allStatus===k?' active':''),onclick:()=>{ S.allStatus=k; S.allLimit=30; rerenderKeepScroll(); }},lbl)));
   body.appendChild(sp);
-  const list = S.orders.filter(o => kitchenCampOk(o.camp) && kitchenShopOk(o) && (S.allStatus==='all' || o.status===S.allStatus))
+  // cancelled orders are treated as fake: never listed
+  const list = S.orders.filter(o => o.status!=='cancelled' && kitchenCampOk(o.camp) && kitchenShopOk(o) && (S.allStatus==='all' || o.status===S.allStatus))
     .sort((a,b) => tsMs(b.createdAt)-tsMs(a.createdAt));
   body.appendChild(el('div',{class:'section-title'},`${list.length} order${list.length===1?'':'s'} · newest first`));
   if (!list.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'10px 0'}},'No orders here.')); return; }
