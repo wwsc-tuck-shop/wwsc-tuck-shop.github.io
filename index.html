@@ -1998,14 +1998,14 @@ function pageTribeLedger() {
 
 // WHO OWES WHAT — one snapshot of every unpaid Pay Later debt, ready to send to tribe leaders
 function owingRows(tribe) {
-  return debtors().filter(d => d.owes > 0 && (!tribe || d.tribe===tribe)).map(d => {
+  return debtors().filter(d => !tribe || d.tribe===tribe).map(d => {
     const loans = d.loans.slice().sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).map(o => {
       const base = Number(o.totalCredits)||0, now = loanNow(o);
       return { o, base, interest: now-base, what: loanItems(o), shop: o.shop==='prom'?'Prom':'Tea', day: o.campDay||1 };
     });
     const base = loans.reduce((s,l)=>s+l.base,0);
     return { ...d, loanRows: loans, base, interest: d.borrowed - base };
-  }).sort((a,b)=>b.owes-a.owes || a.name.localeCompare(b.name));
+  }).sort((a,b)=>(b.owes>0)-(a.owes>0) || b.owes-a.owes || a.name.localeCompare(b.name));
 }
 function owingText(tribe) {
   const tribes = tribe ? [tribe] : tribesFor(S.ledgerCamp);
@@ -2016,8 +2016,10 @@ function owingText(tribe) {
   tribes.forEach(t => {
     const tr = rows.filter(r => r.tribe===t);
     if (!tr.length) return;
-    out.push('', `*${t}* · ${tr.reduce((s,r)=>s+r.owes,0)} EC owed`);
+    const tOwed = tr.reduce((s,r)=>s+r.owes,0);
+    out.push('', `*${t}* · ${tOwed ? tOwed+' EC owed' : 'all repaid ✓'}`);
     tr.forEach(r => {
+      if (r.owes<=0) { out.push(`• ~${r.name}~: Repaid ✓`); return; }
       out.push(`• ${r.name}: *${r.owes} EC*${r.repaid?` (paid ${r.repaid} back already)`:''}`);
       r.loanRows.forEach(l => out.push(`   – ${l.what} (${l.shop}, Day ${l.day}): ${l.base} EC${l.o.interestWaived?' · interest waived':l.interest>0?` + ${fmtNum(l.interest)} interest`:''}`));
     });
@@ -2044,7 +2046,7 @@ function pageOwing() {
 
   const rows = owingRows(S.owingTribe);
   const tot = rows.reduce((a,r)=>({ owes:a.owes+r.owes, base:a.base+r.base, interest:a.interest+r.interest, repaid:a.repaid+r.repaid }), {owes:0,base:0,interest:0,repaid:0});
-  body.appendChild(statBox([[tot.owes,'Owed now','red'],[rows.length,'People'],[tot.interest,'Interest']]));
+  body.appendChild(statBox([[tot.owes,'Owed now','red'],[rows.filter(r=>r.owes>0).length,'Still owing'],[rows.filter(r=>r.owes<=0).length,'Repaid']]));
 
   const btns = div({class:'btn-row',style:{marginBottom:'22px'}});
   const label = S.owingTribe ? `Copy for ${S.owingTribe}` : 'Copy for all TLs';
@@ -2058,13 +2060,16 @@ function pageOwing() {
     if (!tr.length) return;
     const head = div({style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',margin:'18px 0 8px'}});
     head.appendChild(div({class:'section-title',style:{margin:'0'}},t));
-    head.appendChild(div({style:{fontWeight:'700',color:'var(--red)'}},`${tr.reduce((s,r)=>s+r.owes,0)} EC`));
+    const tOwed = tr.reduce((s,r)=>s+r.owes,0);
+    head.appendChild(div({style:{fontWeight:'700',color:tOwed?'var(--red)':'var(--gray)'}},tOwed ? `${tOwed} EC` : 'All repaid'));
     body.appendChild(head);
     tr.forEach(r => {
-      const c = div({class:'card',style:{cursor:'pointer'},onclick:()=>{ S.ledgerTribe=r.tribe; S.repayKey=r.key; S.repayAmt=''; go('repay'); }});
+      const paid = r.owes<=0;
+      const c = div({class:'card',style:{cursor:'pointer',...(paid?{background:'#F3F4F6',opacity:'.55'}:{})},onclick:()=>{ S.ledgerTribe=r.tribe; S.repayKey=r.key; S.repayAmt=''; go('repay'); }});
       const top = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',marginBottom:'8px'}});
       top.appendChild(div({class:'card-name',style:{margin:'0'}},r.name||'(no name)'));
-      top.appendChild(div({style:{fontSize:'18px',fontWeight:'800',color:'var(--red)',whiteSpace:'nowrap'}},`${r.owes} EC`));
+      top.appendChild(paid ? el('span',{class:'badge',style:{background:'#E5E7EB',color:'#374151',fontSize:'13px',padding:'4px 12px'}},'Repaid ✓')
+        : div({style:{fontSize:'18px',fontWeight:'800',color:'var(--red)',whiteSpace:'nowrap'}},`${r.owes} EC`));
       c.appendChild(top);
       r.loanRows.forEach(l => {
         const line = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px',padding:'6px 0',borderTop:'1px solid var(--border)'}});
