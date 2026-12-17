@@ -1503,11 +1503,11 @@ const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
 function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea')); }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
-const kitchenShopOk = o => !S.kitchenShop || S.kitchenShop==='all' || (o.shop==='prom'?'prom':'tea')===S.kitchenShop;
+const kitchenShopOk = o => !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
 function kitchenShopPills(body) {
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
-  [['all','All'],['tea',SHOPS.tea],['prom',SHOPS.prom]].forEach(([k,lbl]) => p.appendChild(el('span',{class:'pill'+((S.kitchenShop||'all')===k?' active':''),onclick:()=>{ S.kitchenShop=k; S.showAllDone=false; rerenderKeepScroll(); }},lbl)));
+  [['all','All'], ...shopList().map(x => [x.id, x.name])].forEach(([k,lbl]) => p.appendChild(el('span',{class:'pill'+((S.kitchenShop||'all')===k?' active':''),onclick:()=>{ S.kitchenShop=k; S.showAllDone=false; rerenderKeepScroll(); }},lbl)));
   body.appendChild(p);
 }
 function menuCartLines() {
@@ -1556,7 +1556,7 @@ function pageMenuCamp() {
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'32px'}},'Are you in JuYoung or Oldies?'));
   wrap.appendChild(el('p',{class:'welcome-sub',style:{marginBottom:'36px'}},'Each campsite has its own menu.'));
   const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
-  CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; S.menuShop='tea'; S.cart={}; S.navStack=[]; S.page = c==='Oldies' ? 'sr-home' : 'menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
+  CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; const sh = shopsForCamp(c); S.menuShop = sh.length ? sh[0].id : 'tea'; S.cart={}; S.navStack=[]; S.page = (c==='Oldies' || sh.length>1) ? 'sr-home' : 'menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
 }
@@ -1564,26 +1564,33 @@ function pageMenuCamp() {
 // SR LINK (?sr) — Oldies campers only: greeting, then straight to the Oldies menu
 function pageSrHome() {
   const pg = div({});
-  if (!S.srMode) pg.appendChild(menuHdr('Oldies', ()=>{ S.page='menu-camp'; render(); }));
+  const camp = S.srMode ? 'Oldies' : (S.menuCamp || 'Oldies');
+  if (!S.srMode) pg.appendChild(menuHdr(camp, ()=>{ S.page='menu-camp'; render(); }));
   const wrap = div({class:'welcome-wrap'});
-  wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
-  wrap.appendChild(el('p',{class:'welcome-sub'},'How are you today?'));
-  const open = shop => { S.menuShop=shop; S.menuCamp='Oldies'; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); };
+  if (camp==='Oldies') {
+    wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
+    wrap.appendChild(el('p',{class:'welcome-sub'},'How are you today?'));
+  } else {
+    wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'44px',color:'var(--navy)'}},`Hi ${camp}!`));
+    wrap.appendChild(el('p',{class:'welcome-sub'},'Which shop?'));
+  }
+  const open = shop => { S.menuShop=shop; S.menuCamp=camp; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); };
   const col = div({style:{display:'flex',flexDirection:'column',gap:'14px',width:'100%',maxWidth:'300px'}});
   const big = {width:'100%',fontSize:'18px',padding:'18px 28px'};
-  if (promOpen()) col.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:big,onclick:()=>open('prom')},'Prom Night Cart'));
-  else col.appendChild(el('button',{disabled:'disabled',style:{...big,background:'#E9E9EB',color:'#52525B',border:'2px solid #D4D4D8',borderRadius:'10px',fontWeight:'700',fontFamily:'inherit',cursor:'not-allowed'}},'Prom Night Cart'));
-  col.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:big,onclick:()=>open('tea')},'Japanese Tea Shop'));
+  shopsForCamp(camp).forEach(x => {
+    if (x.id==='prom' && !promOpen()) col.appendChild(el('button',{disabled:'disabled',style:{...big,background:'#E9E9EB',color:'#52525B',border:'2px solid #D4D4D8',borderRadius:'10px',fontWeight:'700',fontFamily:'inherit',cursor:'not-allowed'}},x.name));
+    else col.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:big,onclick:()=>open(x.id)},shopLabel(x.id, camp)));
+  });
   wrap.appendChild(col);
   pg.appendChild(wrap); return pg;
 }
-const menuStartBack = () => (S.srMode || S.menuCamp==='Oldies') ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
+const menuStartBack = () => (S.srMode || S.menuCamp==='Oldies' || shopsForCamp(S.menuCamp).length>1) ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
 
 // CUSTOMER MENU — grid of menu boxes, tap + to add
 function pageMenu() {
   if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
   const pg = div({});
-  pg.appendChild(menuHdr(S.menuShop==='prom' ? 'Prom Night Cart' : S.menuCamp==='Oldies' ? 'Japanese Tea Shop' : `Tuck Shop · ${S.menuCamp}`, menuStartBack()));
+  pg.appendChild(menuHdr(S.menuShop==='tea' && S.menuCamp!=='Oldies' ? `Tuck Shop · ${S.menuCamp}` : shopName(S.menuShop||'tea'), menuStartBack()));
   const body = div({class:'page',style:{paddingBottom:'120px'}});
   const items = visibleMenu();
   if (!items.length) {
@@ -1763,7 +1770,7 @@ function pageMenuOk() {
   w.appendChild(el('h2',{style:{marginBottom:'10px'}},'Your order is in!'));
   w.appendChild(el('div',{style:{fontSize:'34px',fontWeight:'800',color:'var(--navy)',marginBottom:'10px'}},S.placedOrderId||''));
   w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},`Total: ${fmtCr(S.placedTotal)}`));
-  if (S.placedPayLater) w.appendChild(div({class:'alert al-red',style:{maxWidth:'420px',margin:'0 auto 14px'}},`Pay Later: you owe ${fmtCr(S.placedTotal)}. It goes up 5% every day until you pay it back at the Japanese Tea Shop or Prom Night Cart.`));
+  if (S.placedPayLater) w.appendChild(div({class:'alert al-red',style:{maxWidth:'420px',margin:'0 auto 14px'}},`Pay Later: you owe ${fmtCr(S.placedTotal)}. It goes up 5% every day until you pay it back at the shop.`));
   w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'28px'}},'Listen out for your order number.'));
   const dw = div({style:{display:'flex',justifyContent:'center'}});
   dw.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'220px'},onclick:()=>resetMenu()},'New Order'));
@@ -1782,7 +1789,23 @@ const PROM_LAST_DAY = 3;          // Prom Night Cart greys out from Day 4
 const PAYLATER_RATE = 0.05;       // per camp day, on the original amount
 const CUTOFF_DAY = 6, CUTOFF_HOUR = 14;   // Day 6, 2PM
 const SHOPS = { tea:'Japanese Tea Shop', prom:'Prom Night Cart' };
-const menuShop = m => (m && m.shop==='prom') ? 'prom' : 'tea';
+function shopList() { return [{ id:'tea', name:SHOPS.tea }, { id:'prom', name:SHOPS.prom }, ...(((S.tuck||{}).shops)||[]).filter(x => x && x.id && x.name)]; }
+const shopName = id => (shopList().find(x => x.id===id) || { name: SHOPS.tea }).name;
+const menuShop = m => (m && m.shop && shopList().some(x => x.id===m.shop)) ? m.shop : 'tea';
+const orderShop = o => (o && o.shop) || 'tea';
+// what campers see: the built-in tea shop is called "Tuck Shop" outside Oldies
+const shopLabel = (id, camp) => id==='tea' && camp && camp!=='Oldies' ? 'Tuck Shop' : shopName(id);
+const shopShort = id => id==='prom' ? 'Prom' : id==='tea' ? 'Tea' : shopName(id);
+// shops a camper at this camp can order from
+function shopsForCamp(camp) {
+  const has = id => S.menu.some(m => m.visible!==false && menuCamps(m).includes(camp) && menuShop(m)===id);
+  return shopList().filter(x => camp==='Oldies' ? (x.id==='tea' || x.id==='prom' || has(x.id)) : x.id!=='prom' && has(x.id))
+    .sort((a,b) => (b.id==='prom') - (a.id==='prom'));   // Prom Night Cart stays on top
+}
+function shopBadge(id) {
+  const pal = id==='prom' ? ['#FCE7F3','#9D174D'] : id==='tea' ? ['#E0F2FE','#075985'] : ['#DCFCE7','#166534'];
+  return el('span',{class:'badge',style:{background:pal[0],color:pal[1]}},shopName(id));
+}
 const ledgerDoc = () => S.db.collection('settings').doc('ledger');
 function campDay() {
   const st = (S.tuck||{}).campStart;
@@ -2018,7 +2041,7 @@ function owingRows(tribe) {
   return debtors().filter(d => !tribe || d.tribe===tribe).map(d => {
     const loans = d.loans.slice().sort((a,b)=>tsMs(a.createdAt)-tsMs(b.createdAt)).map(o => {
       const base = Number(o.totalCredits)||0, now = base + (d.loanInt[o.orderId]||0);
-      return { o, base, interest: now-base, what: loanItems(o), shop: o.shop==='prom'?'Prom':'Tea', day: o.campDay||1 };
+      return { o, base, interest: now-base, what: loanItems(o), shop: shopShort(orderShop(o)), shopFull: shopName(orderShop(o)), day: o.campDay||1 };
     });
     const base = loans.reduce((s,l)=>s+l.base,0);
     return { ...d, loanRows: loans, base, interest: d.borrowed - base };
@@ -2028,7 +2051,7 @@ function owingText(tribe) {
   const tribes = tribe ? [tribe] : tribesFor(S.ledgerCamp);
   const rows = owingRows(tribe);
   const date = new Date().toLocaleDateString('en-MY',{day:'numeric',month:'short'});
-  const out = [`*Pay Later: who owes what*`, `${S.ledgerCamp} · Day ${campDay()} · ${date}`, `Pay back at the Japanese Tea Shop or Prom Night Cart by Day ${CUTOFF_DAY}, 2PM, or the tribe loses Championship Points.`];
+  const out = [`*Pay Later: who owes what*`, `${S.ledgerCamp} · Day ${campDay()} · ${date}`, `Pay back at any shop counter by Day ${CUTOFF_DAY}, 2PM, or the tribe loses Championship Points.`];
   if (!rows.length) { out.push('', 'Nobody owes anything 🎉'); return out.join('\n'); }
   tribes.forEach(t => {
     const tr = rows.filter(r => r.tribe===t);
@@ -2092,7 +2115,7 @@ function pageOwing() {
         const line = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px',padding:'6px 0',borderTop:'1px solid var(--border)'}});
         const left = div({style:{minWidth:'0'}});
         left.appendChild(div({style:{fontWeight:'600'}},l.what));
-        left.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},`${l.shop === 'Prom' ? 'Prom Night Cart' : 'Japanese Tea Shop'} · Day ${l.day} · ${l.o.orderId}`));
+        left.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},`${l.shopFull} · Day ${l.day} · ${l.o.orderId}`));
         line.appendChild(left);
         line.appendChild(div({style:{textAlign:'right',whiteSpace:'nowrap'}},
           l.o.interestWaived ? `${l.base} EC · waived` : l.interest>0 ? `${l.base} + ${fmtNum(l.interest)}` : `${l.base} EC`));
@@ -2127,7 +2150,7 @@ function pageRepay() {
     const list = debtors().filter(x => x.tribe===tribe).sort((a,b)=>b.owes-a.owes || a.name.localeCompare(b.name));
     if (!list.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},'Nobody in this tribe has used Pay Later.'));
     list.forEach(x => {
-      const shops = x.loans.map(o => `${loanItems(o)} (${o.shop==='prom'?'Prom':'Tea'})`).join(' · ');
+      const shops = x.loans.map(o => `${loanItems(o)} (${shopShort(orderShop(o))})`).join(' · ');
       const c = div({class:'card',style:{display:'flex',alignItems:'center',gap:'10px'},onclick:()=>{ S.repayKey=x.key; S.repayAmt=''; render(); }});
       const l = div({style:{flex:'1',minWidth:'0'}});
       l.appendChild(div({class:'card-name',style:{marginBottom:'2px'}},x.name||'(no name)'));
@@ -2152,7 +2175,7 @@ function pageRepay() {
     it.appendChild(top);
     const days = Math.max(0, campDay() - (Number(o.campDay)||1));
     const intTxt = o.interestWaived ? ', interest waived' : now>base ? ` + ${fmtNum(now-base)} interest` : ', no interest yet';
-    it.appendChild(div({class:'log-meta'},`${SHOPS[o.shop==='prom'?'prom':'tea']} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${intTxt}`));
+    it.appendChild(div({class:'log-meta'},`${shopName(orderShop(o))} · ${o.orderId} · Day ${o.campDay||1} · ${base} EC${intTxt}`));
     if (days>0 || o.interestWaived) it.appendChild(el('button',{class:'pill'+(o.interestWaived?' active':''),style:{marginTop:'8px'},onclick:()=>setInterestWaived(o, !o.interestWaived)},o.interestWaived ? 'Interest waived · tap to charge again' : 'Waive interest'));
     body.appendChild(it);
   });
@@ -2171,15 +2194,16 @@ function pageRepay() {
     body.appendChild(div({class:'alert',style:{background:'#DCFCE7',color:'var(--green)',fontWeight:'700',textAlign:'center',marginTop:'20px'}},'All paid back'));
     pg.appendChild(body); return pg;
   }
-  if (!S.repayAt) S.repayAt = 'tea';
+  const paidAtShops = shopsForCamp(S.ledgerCamp).length ? shopsForCamp(S.ledgerCamp) : shopList();
+  if (!S.repayAt || !paidAtShops.some(x => x.id===S.repayAt)) S.repayAt = paidAtShops[0].id;
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'22px'}},'Paid at'));
   const seg = div({class:'seg',style:{marginBottom:'16px'}});
-  Object.entries(SHOPS).forEach(([k,lbl]) => seg.appendChild(el('button',{class:'seg-btn'+(S.repayAt===k?' on':''),style:{fontSize:'14px',padding:'10px 14px'},onclick:()=>{ S.repayAt=k; rerenderKeepScroll(); }},lbl)));
+  paidAtShops.map(x => [x.id, x.name]).forEach(([k,lbl]) => seg.appendChild(el('button',{class:'seg-btn'+(S.repayAt===k?' on':''),style:{fontSize:'14px',padding:'10px 14px'},onclick:()=>{ S.repayAt=k; rerenderKeepScroll(); }},lbl)));
   body.appendChild(seg);
   const record = n => {
     n = Math.min(n, d.owes);
     if (!n || n<=0) { toast('Enter an amount.'); return; }
-    addLedgerEntry('repayments', { key:d.key, tribe:d.tribe, name:d.name, amt:n, at:SHOPS[S.repayAt] });
+    addLedgerEntry('repayments', { key:d.key, tribe:d.tribe, name:d.name, amt:n, at:shopName(S.repayAt) });
     S.repayAmt = '';
     toast(`Recorded ${n} EC from ${d.name}.`);
   };
@@ -2231,8 +2255,7 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'order-id'},o.orderId));
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
-  if (o.shop==='prom') top.appendChild(el('span',{class:'badge',style:{background:'#FCE7F3',color:'#9D174D'}},'Prom Night Cart'));
-  else top.appendChild(el('span',{class:'badge',style:{background:'#E0F2FE',color:'#075985'}},'Japanese Tea Shop'));
+  top.appendChild(shopBadge(orderShop(o)));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
   card.appendChild(top);
@@ -2427,15 +2450,32 @@ function kitchenAll(body) {
 // EDIT MENU (admin)
 function kitchenMenu(body) {
   kitchenCampPills(body);
-  if (!S.menuShopFilter) S.menuShopFilter = 'tea';
+  if (!S.menuShopFilter || !shopList().some(x => x.id===S.menuShopFilter)) S.menuShopFilter = 'tea';
   const sp = div({class:'pills',style:{marginBottom:'14px'}});
   sp.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
-  Object.entries(SHOPS).forEach(([k,lbl]) => sp.appendChild(el('span',{class:'pill'+(S.menuShopFilter===k?' active':''),onclick:()=>{ S.menuShopFilter=k; rerenderKeepScroll(); }},lbl)));
+  shopList().forEach(x => sp.appendChild(el('span',{class:'pill'+(S.menuShopFilter===x.id?' active':''),onclick:()=>{ S.menuShopFilter=x.id; S.newShopOpen=false; rerenderKeepScroll(); }},x.name)));
+  sp.appendChild(el('span',{class:'pill'+(S.newShopOpen?' active':''),style:{borderStyle:'dashed'},onclick:()=>{ S.newShopOpen=!S.newShopOpen; rerenderKeepScroll(); }},'+ New shop'));
   body.appendChild(sp);
+  if (S.newShopOpen) {
+    const row = div({style:{display:'flex',gap:'10px',marginBottom:'16px'}});
+    const ni = el('input',{type:'text',placeholder:'Shop name, e.g. JuYoung Snack Bar',style:{flex:'1',padding:'12px 14px',border:'1.5px solid var(--border)',borderRadius:'8px',fontSize:'15px',fontFamily:'inherit'}});
+    ni.value = S.newShopName||''; ni.oninput = e => S.newShopName = e.target.value;
+    row.appendChild(ni);
+    row.appendChild(el('button',{class:'btn btn-navy',style:{width:'auto',padding:'12px 18px'},onclick:async()=>{
+      const name = (S.newShopName||'').trim();
+      if (!name) { toast('Type a shop name.'); return; }
+      if (shopList().some(x => x.name.toLowerCase()===name.toLowerCase())) { toast('That shop already exists.'); return; }
+      const shop = { id:'s'+Date.now().toString(36), name };
+      try { await tuckDoc().set({ shops: firebase.firestore.FieldValue.arrayUnion(shop) }, { merge:true });
+        S.tuck = { ...(S.tuck||{}), shops:[...(((S.tuck||{}).shops)||[]), shop] }; S.menuShopFilter = shop.id; S.newShopOpen=false; S.newShopName=''; toast(`${name} added.`); rerenderKeepScroll(); }
+      catch(err) { console.error(err); toast('Error saving. Try again.'); }
+    }},'Add shop'));
+    body.appendChild(row);
+  }
   const shopNow = S.menuShopFilter;
   body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'20px'},onclick:()=>{
     S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' ? [S.kitchenCamp] : [...CAMPS]) }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
-  }},shopNow==='prom' ? '+ Add Prom Night Cart Item' : '+ Add Japanese Tea Shop Item'));
+  }},`+ Add ${shopName(shopNow)} Item`));
   if (!S.menu.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No menu items yet.')); return; }
   const grid = div({class:'shop-grid',style:{paddingBottom:'20px'}});
   S.menu.forEach((m, idx) => {
@@ -2453,7 +2493,7 @@ function kitchenMenu(body) {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
-    if (menuShop(m)==='prom') info.appendChild(div({class:'menu-where',style:{color:'#9D174D'}},'Prom Night Cart'));
+    if (menuShop(m)!=='tea') info.appendChild(div({class:'menu-where',style:{color:menuShop(m)==='prom'?'#9D174D':'#166534'}},shopName(menuShop(m))));
     if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
     const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
     const row = div({class:'qty-row'});
@@ -2496,7 +2536,7 @@ function pageMenuEdit() {
   body.appendChild(field('Photos (optional)', photoGallery(S.menuDraft, fi)));
 
   body.appendChild(field('Name', inp('text', f.name, 'e.g. Dango Set', v=>f.name=v)));
-  body.appendChild(field('Shop', sel(SHOPS[menuShop(f)], Object.values(SHOPS), v=>{ f.shop = v===SHOPS.prom ? 'prom' : 'tea'; })));
+  body.appendChild(field('Shop', sel(shopName(menuShop(f)), shopList().map(x => x.name), v=>{ const x = shopList().find(y => y.name===v); f.shop = x ? x.id : 'tea'; })));
   if (!f.kind) f.kind = 'Orderable';
   body.appendChild(field('Type', sel(f.kind, ['Orderable','Redeemable'], v=>{ f.kind=v; render(); })));
   if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box. Campers can add it to an order like any other item.'));
