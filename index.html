@@ -1872,7 +1872,7 @@ function tribeTotals(tribe) {
   const spentNow = S.orders.filter(o => !o.payLater && o.status!=='cancelled' && o.tribe===tribe && ledgerCampOk(o)).reduce((s,o)=>s+(Number(o.totalCredits)||0), 0);
   const repaid = repayEntries().filter(r => r.tribe===tribe).reduce((s,r)=>s+(Number(r.amt)||0), 0);
   const owes = debtors().filter(d => d.tribe===tribe).reduce((s,d)=>s+d.owes, 0);
-  return { ec: sum('EC'), cp: sum('CP') + ecIssuedPos, owes, spent: spentNow + repaid };
+  return { ec: sum('EC'), cp: sum('CP') + ecIssuedPos, owes, spent: spentNow + repaid, balance: sum('EC') - spentNow - repaid };
 }
 function subscribeLedger() {
   if (S.ledgerUnsub || !S.db) return;
@@ -1953,7 +1953,7 @@ function pageCurrency() {
   if (!tribe) { pg.appendChild(body); return pg; }
   S.ledgerTribe = tribe;
   const tt = tribeTotals(tribe);
-  body.appendChild(statBox([[tt.ec,'EC issued'],[tt.owes,'Owes (EC)','red'],[tt.cp,'Championship Points']]));
+  body.appendChild(statBox([[tt.balance,'EC now', tt.balance<0?'red':''],[tt.ec,'EC issued'],[tt.owes,'Owes (EC)','red'],[tt.cp,'CP']]));
 
   const seg = div({class:'seg',style:{marginBottom:'16px'}});
   [['EC','Edge Credits'],['CP','Championship Points']].forEach(([u,lbl]) =>
@@ -2003,7 +2003,7 @@ function pageTribeLedger() {
     catch(err) { console.error(err); toast('Error saving.'); }
   };
   body.appendChild(field('Exchange rate (EC per 1 CP)', rate));
-  body.appendChild(el('p',{class:'field-hint'},`Every EC issued also adds the same CP. Spent = Pay Now orders + Pay Later repayments. Tap Owes to see who owes what. At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off.`));
+  body.appendChild(el('p',{class:'field-hint'},`EC they have now = issued − spent. Spent = Pay Now orders + Pay Later repayments. Every EC issued also adds the same CP. Tap Owes to see who owes what. At Day ${CUTOFF_DAY}, 2PM, unpaid Pay Later EC is turned into CP and taken off.`));
   const tribes = tribesFor(S.ledgerCamp);
   if (!tribes.length) body.appendChild(el('p',{style:{color:'var(--gray)'}},`No ${S.ledgerCamp} tribes yet. Add them in Settings → Tuck Shop.`));
   const r = ecPerCp();
@@ -2013,11 +2013,11 @@ function pageTribeLedger() {
     const tile = div({style:{background:'#fff',border:'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px'}});
     tile.appendChild(div({style:{fontSize:'15px',fontWeight:'700',lineHeight:'1.25'}},t));
     const ecBox = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'12px 10px',textAlign:'center'}});
-    ecBox.appendChild(div({style:{fontSize:'30px',fontWeight:'800',lineHeight:'1',color:'#111'}},String(tt.ec)));
-    ecBox.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},'EC issued'));
+    ecBox.appendChild(div({style:{fontSize:'30px',fontWeight:'800',lineHeight:'1',color:tt.balance<0?'var(--red)':'#111'}},String(tt.balance)));
+    ecBox.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},'EC they have now'));
     tile.appendChild(ecBox);
-    const row = div({style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'6px'}});
-    [[tt.cp,'CP','#111',null],[tt.spent,'Spent','#111',null],[tt.owes,tt.owes>0?'Owes →':'Owes',tt.owes>0?'var(--red)':'#111',tt.owes>0?()=>{ S.ledgerTribe=t; S.repayKey=null; go('repay'); }:null]].forEach(([n,lbl,col,tap]) => {
+    const row = div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'6px'}});
+    [[tt.ec,'Issued','#111',null],[tt.spent,'Spent','#111',null],[tt.cp,'CP','#111',null],[tt.owes,tt.owes>0?'Owes →':'Owes',tt.owes>0?'var(--red)':'#111',tt.owes>0?()=>{ S.ledgerTribe=t; S.repayKey=null; go('repay'); }:null]].forEach(([n,lbl,col,tap]) => {
       const b = el(tap?'button':'div',{style:{background:tap?'#FEE2E2':'#F5F5F5',border:'none',borderRadius:'10px',padding:'10px 4px',textAlign:'center',fontFamily:'inherit',cursor:tap?'pointer':'default'},onclick:tap||undefined});
       b.appendChild(div({style:{fontSize:'19px',fontWeight:'700',lineHeight:'1',color:col}},String(n)));
       b.appendChild(div({class:'stat-label',style:{marginTop:'4px',color:tap?'var(--red)':undefined}},lbl));
