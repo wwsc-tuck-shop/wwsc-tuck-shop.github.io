@@ -2220,12 +2220,13 @@ function pageKitchen() {
   pg.appendChild(hdr('Order Management', null, ()=>goWelcome(), '⚙', ()=>checkAdmin(()=>{ S.tuckForm=null; go('settings'); })));
   const body = div({class:'page'});
   const pills = div({class:'pills'});
-  [['make','To Make'],['all','All Orders'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
+  [['make','To Make'],['all','All Orders'],['tribes','By Tribe'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
     pills.appendChild(el('span',{class:'pill'+(S.kitchenTab===k?' active':''),onclick:()=>{S.kitchenTab=k;render();}},lbl)));
   body.appendChild(pills);
   if (S.kitchenTab==='summary') kitchenSummary(body);
   else if (S.kitchenTab==='menu') kitchenMenu(body);
   else if (S.kitchenTab==='all') kitchenAll(body);
+  else if (S.kitchenTab==='tribes') kitchenTribes(body);
   else kitchenMake(body);
   pg.appendChild(body); return pg;
 }
@@ -2414,6 +2415,68 @@ function kitchenCampPills(body) {
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
   [...CAMPS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
   body.appendChild(p);
+}
+
+// BY TRIBE — which tribe ordered what, how much, ranked by Edge Credits spent
+function kitchenTribes(body) {
+  kitchenCampPills(body);
+  kitchenShopPills(body);
+  const orders = S.orders.filter(o => o.status!=='cancelled' && kitchenCampOk(o.camp) && kitchenShopOk(o));
+  const map = {};
+  orders.forEach(o => {
+    const t = o.tribe || '(no tribe)';
+    const k = (S.kitchenCamp==='All' || !S.kitchenCamp) ? `${t}|${o.camp||''}` : t;
+    if (!map[k]) map[k] = { tribe:t, camp:o.camp||'', ec:0, now:0, later:0, orders:0, items:0, redeems:0, byItem:{} };
+    const r = map[k];
+    r.orders++;
+    const ec = Number(o.totalCredits)||0; r.ec += ec; if (o.payLater) r.later += ec; else r.now += ec;
+    (o.items||[]).forEach(li => {
+      const q = Number(li.qty)||0; r.items += q; if (li.redeem) r.redeems += q;
+      const b = r.byItem[li.name] = r.byItem[li.name] || { name:li.name, qty:0, ec:0, redeem:!!li.redeem };
+      b.qty += q; b.ec += q*(Number(li.credits)||0);
+    });
+  });
+  const rows = Object.values(map).sort((a,b) => b.ec-a.ec || b.items-a.items || a.tribe.localeCompare(b.tribe));
+  if (!rows.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'10px 0'}},'No orders yet.')); return; }
+  const totEc = rows.reduce((s,r)=>s+r.ec,0);
+  body.appendChild(statBox([[totEc,'EC spent'],[orders.length,'Orders'],[rows[0].tribe,'Top tribe']]));
+  const bento = div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(250px,1fr))',gap:'12px'}});
+  rows.forEach((r,i) => {
+    const key = `${r.tribe}|${r.camp}`;
+    const open = S.tribeOpen===key;
+    const tile = div({style:{background:'#fff',border:i===0?'2px solid var(--navy)':'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px',cursor:'pointer',...(open?{gridColumn:'1 / -1'}:{})},onclick:()=>{ S.tribeOpen = open ? null : key; rerenderKeepScroll(); }});
+    const head = div({style:{display:'flex',alignItems:'center',gap:'8px'}});
+    head.appendChild(el('span',{class:'badge',style:{background:i===0?'var(--navy)':'#F3F4F6',color:i===0?'#fff':'#374151'}},`#${i+1}`));
+    head.appendChild(div({style:{fontSize:'16px',fontWeight:'700',flex:'1',lineHeight:'1.25'}},r.tribe));
+    if (S.kitchenCamp==='All' || !S.kitchenCamp) head.appendChild(div({style:{fontSize:'12px',color:'var(--gray)',fontWeight:'600'}},r.camp));
+    tile.appendChild(head);
+    const nums = div({style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'6px'}});
+    [[r.ec,'EC'],[r.orders,'Orders'],[r.items,'Items']].forEach(([n,lbl]) => {
+      const b = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'10px 4px',textAlign:'center'}});
+      b.appendChild(div({style:{fontSize:'20px',fontWeight:'800',lineHeight:'1'}},String(n)));
+      b.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},lbl));
+      nums.appendChild(b);
+    });
+    tile.appendChild(nums);
+    const split = [];
+    if (r.now) split.push(`Pay Now ${r.now}`);
+    if (r.later) split.push(`Pay Later ${r.later}`);
+    if (r.redeems) split.push(`${r.redeems} redeemed`);
+    if (split.length) tile.appendChild(div({style:{fontSize:'12px',fontWeight:'600',color:'var(--gray)'}},split.join(' · ')));
+    const items = Object.values(r.byItem).sort((a,b) => b.qty-a.qty || b.ec-a.ec);
+    const list = open ? items : items.slice(0,3);
+    const ul = div({style:{borderTop:'1px solid var(--border)',paddingTop:'8px',display:'flex',flexDirection:'column',gap:'4px'}});
+    list.forEach(it => {
+      const line = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px'}});
+      line.appendChild(div({style:{minWidth:'0'}},`${it.qty}× ${it.name}`));
+      line.appendChild(div({style:{color:'var(--gray)',whiteSpace:'nowrap'}},it.redeem ? 'redeemed' : `${it.ec} EC`));
+      ul.appendChild(line);
+    });
+    tile.appendChild(ul);
+    if (items.length > 3) tile.appendChild(div({style:{fontSize:'12px',fontWeight:'700',color:'var(--navy)'}},open ? 'Show less' : `+${items.length-3} more · tap to see all`));
+    bento.appendChild(tile);
+  });
+  body.appendChild(bento);
 }
 
 // ALL ORDERS — every order, newest first
