@@ -2500,6 +2500,34 @@ function kitchenSummary(body) {
     body.appendChild(el('div',{class:'section-title'},'What each tribe ordered'));
     body.appendChild(pivotTable('item','tribe',tribeLines));
   }
+  // WHO ORDERED WHAT — one row per person (campers by tribe, then staff, then parents & visitors)
+  const ppl = {};
+  [...new Map(lines.map(l=>[l.o.orderId,l.o])).values()].forEach(o => {
+    const grp = isAudCamp(o.camp) ? AUD[o.camp].label : (o.tribe||'—');
+    const nm = (o.name||'').trim() || '(no name)';
+    const k = grp + '|' + nm.toLowerCase().replace(/\s+/g,' ');
+    const p = ppl[k] = ppl[k] || { grp, aud:isAudCamp(o.camp), name:nm, orders:0, ec:0, rm:0, later:0, items:{} };
+    p.orders++; p.ec += Number(o.totalCredits)||0; p.rm += Number(o.totalRM)||0; if (o.payLater) p.later += Number(o.totalCredits)||0;
+    (o.items||[]).filter(li => kitchenShopOk(o)).forEach(li => p.items[li.name] = (p.items[li.name]||0) + (Number(li.qty)||0));
+  });
+  const prow = Object.values(ppl).sort((a,b) => (a.aud-b.aud) || a.grp.localeCompare(b.grp) || a.name.localeCompare(b.name));
+  if (prow.length) {
+    body.appendChild(el('div',{class:'section-title'},`Who ordered what (${prow.length})`));
+    const w = div({class:'sheet-wrap',style:{marginBottom:'26px'}}), t = el('table',{class:'sheet-table'});
+    const hr = el('tr'); ['Name','Tribe / Group','What they ordered','Orders','Spent'].forEach(h => hr.appendChild(el('th',{},h)));
+    const th = el('thead'); th.appendChild(hr); t.appendChild(th);
+    const tb = el('tbody');
+    prow.forEach(p => {
+      const tr = el('tr');
+      tr.appendChild(el('td',{style:{fontWeight:'700',textAlign:'left',whiteSpace:'nowrap'}},p.name));
+      tr.appendChild(el('td',{style:{textAlign:'left',whiteSpace:'nowrap'}},p.grp));
+      tr.appendChild(el('td',{style:{textAlign:'left',minWidth:'220px'}},Object.entries(p.items).map(([n,q]) => `${q}× ${n}`).join(', ')));
+      tr.appendChild(el('td',{},String(p.orders)));
+      tr.appendChild(el('td',{style:{fontWeight:'700',whiteSpace:'nowrap'}},p.aud ? fmtRM(p.rm) : `${p.ec} EC${p.later?` (${p.later} Pay Later)`:''}`));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); body.appendChild(w);
+  }
   body.appendChild(el('div',{class:'section-title'},'Items out by hour'));
   body.appendChild(pivotTable('hour','day',lines,hourLabel,dayLabel));
 
@@ -4004,7 +4032,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797637031';
+const APP_VERSION = '1797637139';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
