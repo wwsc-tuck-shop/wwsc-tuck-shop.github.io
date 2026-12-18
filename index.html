@@ -1502,18 +1502,27 @@ const isRedeem = m => !!m && m.kind==='Redeemable';
 const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
 // PARENTS & VISITORS — items ticked "Sell to parents & visitors" with an RM price, from any camp or shop. Paid by TnG QR.
-const PUBLIC = 'Public';
-const isPub = () => S.menuCamp===PUBLIC;
-const isPublicItem = m => !!m && m.publicOn===true && m.rm!=null && m.rm!=='' && !isNaN(Number(m.rm)) && !isRedeem(m);
+// STAFF — same idea, separate RM price. Neither audience touches EC, CP or the Ledger.
+const PUBLIC = 'Public', STAFF = 'Staff';
+const AUD = {
+  [PUBLIC]: { label:'Parents & Visitors', on:'publicOn', price:'rm', param:'p', badge:['#FEF3C7','#92400E'] },
+  [STAFF]:  { label:'Staff', on:'staffOn', price:'rmStaff', param:'staff', badge:['#E0E7FF','#3730A3'] }
+};
+const AUDS = [PUBLIC, STAFF];
+const isAudCamp = c => !!AUD[c];
+const isPub = () => isAudCamp(S.menuCamp);
+const audPrice = (m, aud) => m ? m[AUD[aud||S.menuCamp].price] : null;
+const validRM = p => p!=null && p!=='' && !isNaN(Number(p)) && Number(p)>0;
+const sellsTo = (m, aud) => { const a = AUD[aud]; return !!(m && a && m[a.on]===true && validRM(m[a.price])); };
 const fmtRM = n => 'RM' + (Math.round((Number(n)||0)*100)/100).toFixed(2);
-function menuCartRM() { return menuCartLines().reduce((s,l)=>s+(Number(l.m.rm)||0)*l.q, 0); }
+function menuCartRM() { return menuCartLines().reduce((s,l)=>s+(Number(audPrice(l.m))||0)*l.q, 0); }
 const cartPriceText = () => isPub() ? fmtRM(menuCartRM()) : (cartHasPaid() ? fmtCr(menuCartCredits()) : 'Redeemable');
 function visibleMenu() {
-  if (isPub()) return S.menu.filter(m => m.visible!==false && isPublicItem(m));
+  if (isPub()) return S.menu.filter(m => m.visible!==false && sellsTo(m, S.menuCamp));
   return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea'));
 }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
-const kitchenShopOk = o => o.camp===PUBLIC || !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
+const kitchenShopOk = o => isAudCamp(o.camp) || !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
 function kitchenShopPills(body) {
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
@@ -1537,11 +1546,11 @@ function subscribeTuck() {
   S.tuckUnsub = true;
   S.db.collection('orders').onSnapshot(snap => {
     S.orders = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => tsMs(a.createdAt)-tsMs(b.createdAt));
-    if (S.page==='kitchen' || LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
+    if ((S.page==='kitchen' && S.kitchenTab!=='prices') || LEDGER_PAGES.includes(S.page)) rerenderKeepScroll();
   }, err => console.error('orders listener', err));
   S.db.collection('menu').onSnapshot(snap => {
     S.menu = snap.docs.map(d => ({ ...d.data() })).sort((a,b) => (a.sort||0)-(b.sort||0));
-    if (S.page==='kitchen' || (S.page==='menu' && !document.querySelector('.shop-card'))) rerenderKeepScroll();
+    if ((S.page==='kitchen' && S.kitchenTab!=='prices') || (S.page==='menu' && !document.querySelector('.shop-card'))) rerenderKeepScroll();
   }, err => console.error('menu listener', err));
   tuckDoc().onSnapshot(d => {
     S.tuck = d.exists ? d.data() : {};
@@ -1566,9 +1575,10 @@ function pageMenuCamp() {
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'32px'}},'Are you in JuYoung or Oldies?'));
   wrap.appendChild(el('p',{class:'welcome-sub',style:{marginBottom:'36px'}},'Each campsite has its own menu.'));
   const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
-  const pubCard = div({class:'welcome-card',onclick:()=>{ S.menuCamp=PUBLIC; S.menuShop='tea'; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); }});
-  pubCard.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},'Parents & Visitors'));
-  setTimeout(()=>cards.appendChild(pubCard),0);
+  setTimeout(()=>AUDS.forEach(a => {
+    const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=a; S.menuShop='tea'; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); }});
+    card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},AUD[a].label)); cards.appendChild(card);
+  }),0);
   CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; const sh = shopsForCamp(c); S.menuShop = sh.length ? sh[0].id : 'tea'; S.cart={}; S.navStack=[]; S.page = (c==='Oldies' || sh.length>1) ? 'sr-home' : 'menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
@@ -1603,7 +1613,7 @@ const menuStartBack = () => isPub() ? (S.pubMode ? null : (()=>{ S.cart={}; S.na
 function pageMenu() {
   if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
   const pg = div({});
-  pg.appendChild(menuHdr(isPub() ? 'Tuck Shop · Parents & Visitors' : S.menuShop==='tea' && S.menuCamp!=='Oldies' ? `Tuck Shop · ${S.menuCamp}` : shopName(S.menuShop||'tea'), menuStartBack()));
+  pg.appendChild(menuHdr(isPub() ? 'Tuck Shop · ' + AUD[S.menuCamp].label : S.menuShop==='tea' && S.menuCamp!=='Oldies' ? `Tuck Shop · ${S.menuCamp}` : shopName(S.menuShop||'tea'), menuStartBack()));
   const body = div({class:'page',style:{paddingBottom:'120px'}});
   const items = visibleMenu();
   if (!items.length) {
@@ -1621,7 +1631,7 @@ function pageMenu() {
     bar.appendChild(el('button',{class:'cart-bar-btn',onclick:()=>go('menu-checkout')},'Review Order →'));
   };
   items.forEach(m => {
-    const red = isRedeem(m);
+    const red = !isPub() && isRedeem(m);
     const out = isSoldOut(m);
     const card = div({class:'shop-card'+(red?' redeem':'')+(out?' sold-out':'')});
     const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
@@ -1634,7 +1644,7 @@ function pageMenu() {
     if (tags.childNodes.length) info.appendChild(tags);
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (m.description) info.appendChild(div({class:'menu-desc'},m.description));
-    if (isPub()) info.appendChild(div({class:'shop-price'},fmtRM(m.rm)));
+    if (isPub()) info.appendChild(div({class:'shop-price'},fmtRM(audPrice(m))));
     else if (!red || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     if (out) { card.appendChild(info); grid.appendChild(card); return; }   // sold out — no + / −
     const qr = div({class:'qty-row'});
@@ -1800,7 +1810,7 @@ function pagePublicCheckout(lines) {
     const row = div({class:'cart-line'});
     const info = div({class:'cart-line-info'});
     info.appendChild(div({class:'cart-line-name'},l.m.name));
-    info.appendChild(div({class:'cart-line-price'},`${fmtRM(l.m.rm)} each`));
+    info.appendChild(div({class:'cart-line-price'},`${fmtRM(audPrice(l.m))} each`));
     row.appendChild(info);
     const qr = div({class:'qty-row',style:{marginTop:'0'}});
     qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]--; if (!S.cart[l.m.id]) delete S.cart[l.m.id]; render(); }},'−'));
@@ -1819,7 +1829,7 @@ function pagePublicCheckout(lines) {
   pg.appendChild(body); return pg;
 }
 async function doPublicOrder() {
-  const lines = menuCartLines().filter(l => isPublicItem(l.m));
+  const lines = menuCartLines().filter(l => sellsTo(l.m, S.menuCamp));
   if (!lines.length) { go('menu'); return; }
   const name = (S.orderForm.name||'').trim();
   if (!name) { toast('Enter your name.'); return; }
@@ -1828,8 +1838,8 @@ async function doPublicOrder() {
     const orderId = await nextId('orders');
     const total = Math.round(menuCartRM()*100)/100;
     await S.db.collection('orders').doc(orderId).set({
-      orderId, camp:PUBLIC, year:tuckYear(), campLabel:campLabel(PUBLIC), tribe:PUBLIC, name, currency:'RM',
-      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, rm:Number(l.m.rm)||0 })),
+      orderId, camp:S.menuCamp, year:tuckYear(), campLabel:campLabel(S.menuCamp), tribe:S.menuCamp, name, currency:'RM',
+      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, rm:Number(audPrice(l.m))||0 })),
       totalRM: total, totalCredits: 0, shop: 'tea', payLater:false, campDay: campDay(), redeemWith:null,
       status:'pending', createdAt:firebase.firestore.Timestamp.now(), doneAt:null
     });
@@ -2301,11 +2311,12 @@ function pageKitchen() {
   pg.appendChild(hdr('Order Management', null, ()=>goWelcome(), '⚙', ()=>checkAdmin(()=>{ S.tuckForm=null; go('settings'); })));
   const body = div({class:'page'});
   const pills = div({class:'pills'});
-  [['make','To Make'],['all','All Orders'],['tribes','By Tribe'],['summary','Summary'],['menu','Edit Menu']].forEach(([k,lbl]) =>
+  [['make','To Make'],['all','All Orders'],['tribes','By Tribe'],['summary','Summary'],['menu','Edit Menu'],['prices','Prices']].forEach(([k,lbl]) =>
     pills.appendChild(el('span',{class:'pill'+(S.kitchenTab===k?' active':''),onclick:()=>{S.kitchenTab=k;render();}},lbl)));
   body.appendChild(pills);
   if (S.kitchenTab==='summary') kitchenSummary(body);
   else if (S.kitchenTab==='menu') kitchenMenu(body);
+  else if (S.kitchenTab==='prices') kitchenPrices(body);
   else if (S.kitchenTab==='all') kitchenAll(body);
   else if (S.kitchenTab==='tribes') kitchenTribes(body);
   else kitchenMake(body);
@@ -2314,7 +2325,7 @@ function pageKitchen() {
 
 function orderLinesBox(o) {
   const box = div({class:'order-lines'});
-  if (o.camp===PUBLIC) {
+  if (isAudCamp(o.camp)) {
     (o.items||[]).forEach(li => { const r = div({class:'order-line'}); r.appendChild(el('span',{style:{fontWeight:'700'}},`${li.qty} × ${li.name}`)); r.appendChild(el('span',{},fmtRM((Number(li.rm)||0)*(li.qty||0)))); box.appendChild(r); });
     const t = div({class:'order-total'}); t.appendChild(el('span',{},'Collect via TnG')); t.appendChild(el('span',{},fmtRM(o.totalRM))); box.appendChild(t);
     return box;
@@ -2342,7 +2353,7 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'order-id'},o.orderId));
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
-  if (o.camp===PUBLIC) top.appendChild(el('span',{class:'badge',style:{background:'#FEF3C7',color:'#92400E'}},'Public · RM'));
+  if (isAudCamp(o.camp)) top.appendChild(el('span',{class:'badge',style:{background:AUD[o.camp].badge[0],color:AUD[o.camp].badge[1]}},`${o.camp} · RM`));
   else top.appendChild(shopBadge(orderShop(o)));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
@@ -2471,9 +2482,9 @@ function kitchenSummary(body) {
 
   const orders = new Set(lines.map(l=>l.o.orderId)).size;
   const sb = div({class:'stat-box'});
-  const pubOrders = [...new Map(lines.filter(l=>l.o.camp===PUBLIC).map(l=>[l.o.orderId,l.o])).values()];
   const stats = [[orders,'Orders'],[lines.reduce((s,l)=>s+l.qty,0),'Items Out'],[new Set(lines.map(l=>l.day)).size,'Days']];
-  if (pubOrders.length) stats.push([fmtRM(pubOrders.reduce((s,o)=>s+(Number(o.totalRM)||0),0)),'TnG (Public)']);
+  AUDS.forEach(a => { const os = [...new Map(lines.filter(l=>l.o.camp===a).map(l=>[l.o.orderId,l.o])).values()];
+    if (os.length) stats.push([fmtRM(os.reduce((s,o)=>s+(Number(o.totalRM)||0),0)),`TnG (${a})`]); });
   stats.forEach(([n,lbl]) => {
     const s = div({class:'stat'}); s.appendChild(el('div',{class:'stat-n'},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s);
   });
@@ -2503,7 +2514,7 @@ function kitchenCampPills(body) {
   if (!S.kitchenCamp) S.kitchenCamp = localStorage.getItem('wwsc-kitchen-camp') || 'All';
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
-  [...CAMPS,PUBLIC,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
+  [...CAMPS,...AUDS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
   body.appendChild(p);
 }
 
@@ -2604,9 +2615,9 @@ function kitchenAll(body) {
 function publicSetupBox(body) {
   loadPayQr();
   const box = div({class:'alert',style:{background:'#FFFBEB',border:'1.5px solid #FCD34D',marginBottom:'18px'}});
-  box.appendChild(el('div',{style:{fontWeight:'800',marginBottom:'6px'}},'Parents & Visitors'));
-  const nPub = S.menu.filter(m => m.visible!==false && isPublicItem(m)).length;
-  box.appendChild(el('p',{style:{fontSize:'13px',marginBottom:'10px',lineHeight:'1.6'}},`${nPub} item${nPub===1?'':'s'} on sale to parents. Tick "Sell to parents & visitors" and set an RM price on any item. Pick the Public campsite above to see only those.`));
+  box.appendChild(el('div',{style:{fontWeight:'800',marginBottom:'6px'}},'Parents, Visitors & Staff'));
+  const nP = S.menu.filter(m => m.visible!==false && sellsTo(m,PUBLIC)).length, nS = S.menu.filter(m => m.visible!==false && sellsTo(m,STAFF)).length;
+  box.appendChild(el('p',{style:{fontSize:'13px',marginBottom:'10px',lineHeight:'1.6'}},`On sale: ${nP} to parents & visitors, ${nS} to staff. Set prices fastest in the Prices tab. Both pay by the TnG QR below.`));
   const row = div({style:{display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap'}});
   if (S.payQr) row.appendChild(el('img',{src:S.payQr,alt:'TnG QR',style:{width:'72px',height:'72px',objectFit:'cover',borderRadius:'8px',border:'1px solid var(--border)'}}));
   else row.appendChild(el('span',{style:{fontSize:'13px',fontWeight:'700',color:'#B91C1C'}},S.payQr===undefined?'Loading QR…':'No TnG QR yet — parents will be told to pay at the counter.'));
@@ -2623,8 +2634,8 @@ function publicSetupBox(body) {
   };
   row.appendChild(fi);
   row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>fi.click()},S.payQr?'Change TnG QR':'Upload TnG QR'));
-  const url = location.origin + location.pathname + '?p';
-  row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(url); toast('Parents link copied.'); } catch(e) { toast(url); } }},'Copy parents link'));
+  AUDS.forEach(a => { const url = location.origin + location.pathname + '?' + AUD[a].param;
+    row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(url); toast(`${AUD[a].label} link copied.`); } catch(e) { toast(url); } }},`Copy ${a==='Public'?'parents':'staff'} link`)); });
   box.appendChild(row);
   body.appendChild(box);
 }
@@ -2655,12 +2666,12 @@ function kitchenMenu(body) {
   }
   const shopNow = S.menuShopFilter;
   body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'20px'},onclick:()=>{
-    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' && S.kitchenCamp!==PUBLIC ? [S.kitchenCamp] : [...CAMPS]), publicOn: S.kitchenCamp===PUBLIC, rm:'' }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
+    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' && !isAudCamp(S.kitchenCamp) ? [S.kitchenCamp] : [...CAMPS]), publicOn: S.kitchenCamp===PUBLIC, staffOn: S.kitchenCamp===STAFF, rm:'', rmStaff:'' }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
   }},`+ Add ${shopName(shopNow)} Item`));
   if (!S.menu.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No menu items yet.')); return; }
   const grid = div({class:'shop-grid',style:{paddingBottom:'20px'}});
   S.menu.forEach((m, idx) => {
-    if (S.kitchenCamp===PUBLIC ? !isPublicItem(m) : (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp))) return;
+    if (isAudCamp(S.kitchenCamp) ? !sellsTo(m, S.kitchenCamp) : (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp))) return;
     if (menuShop(m)!==S.menuShopFilter) return;
     const card = div({class:'shop-card'+(isRedeem(m)?' redeem':'')+(isSoldOut(m)?' sold-out':''),style:{cursor:'pointer',opacity:m.visible===false?'.55':'1'},onclick:()=>{ S.menuEdit = { kind:'Orderable', ...m }; S.menuDraft = null; S.confirmDel = false; go('menu-edit'); }});
     const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
@@ -2674,7 +2685,7 @@ function kitchenMenu(body) {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
-    if (isPublicItem(m)) info.appendChild(div({class:'menu-where',style:{color:'#92400E'}},`Parents: ${fmtRM(m.rm)}`));
+    AUDS.forEach(a => { if (sellsTo(m,a)) info.appendChild(div({class:'menu-where',style:{color:AUD[a].badge[1]}},`${a==='Public'?'Parents':'Staff'}: ${fmtRM(m[AUD[a].price])}`)); });
     if (menuShop(m)!=='tea') info.appendChild(div({class:'menu-where',style:{color:menuShop(m)==='prom'?'#9D174D':'#166534'}},shopName(menuShop(m))));
     if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
     const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
@@ -2687,6 +2698,71 @@ function kitchenMenu(body) {
     grid.appendChild(card);
   });
   body.appendChild(grid);
+}
+
+// PRICES — every item's EC + RM prices in one table. Typing an RM price ticks that audience. Saves in one go.
+function kitchenPrices(body) {
+  if (!S.priceEdits) S.priceEdits = {};
+  const E = S.priceEdits;
+  const cur = (m,k) => (E[m.id] && k in E[m.id]) ? E[m.id][k] : m[k];
+  let saveBtn, discardBtn;
+  const upd = () => { const n = Object.keys(E).length; if (saveBtn) { saveBtn.textContent = n ? `Save changes (${n} item${n===1?'':'s'})` : 'No changes'; saveBtn.disabled = !n; discardBtn.style.display = n ? '' : 'none'; } };
+  const setv = (m,k,v) => { E[m.id] = { ...(E[m.id]||{}), [k]:v }; upd(); };
+  body.appendChild(el('p',{class:'sub',style:{marginTop:'0'}},'Type prices straight in. Typing an RM price ticks that box; untick to stop selling. Nothing saves until you tap Save.'));
+  const numIn = (m,k,step) => { const i = el('input',{type:'number',min:'0',step,inputmode:'decimal',style:{width:'80px',padding:'8px',border:'1.5px solid var(--border)',borderRadius:'6px',fontSize:'14px',fontFamily:'inherit'}}); const v = cur(m,k); i.value = v==null ? '' : v; return i; };
+  const wrap = div({class:'sheet-wrap',style:{marginBottom:'16px'}});
+  const t = el('table',{class:'sheet-table'});
+  const hr = el('tr'); ['Item','Edge Credits','Parents & Visitors (RM)','Staff (RM)'].forEach(h => hr.appendChild(el('th',{},h)));
+  const th = el('thead'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  shopList().forEach(sh => {
+    const items = S.menu.filter(m => menuShop(m)===sh.id);
+    if (!items.length) return;
+    const gr = el('tr'); gr.appendChild(el('td',{colspan:'4',style:{fontWeight:'800',background:'#F4F4F5',textAlign:'left'}},sh.name)); tb.appendChild(gr);
+    items.forEach(m => {
+      const tr = el('tr'); if (m.visible===false) tr.style.opacity = '.55';
+      const nm = el('td',{style:{textAlign:'left',minWidth:'170px'}});
+      nm.appendChild(div({style:{fontWeight:'700'}},m.name||'—'));
+      nm.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},[menuCamps(m).length===CAMPS.length?'JuYoung + Oldies':menuCamps(m).join(' + '), isRedeem(m)?'Redeemable':'', m.visible===false?'Hidden':'', isSoldOut(m)?'Sold out':''].filter(Boolean).join(' · ')));
+      tr.appendChild(nm);
+      const ec = numIn(m,'credits','1'); ec.placeholder = isRedeem(m) ? '—' : '0'; ec.oninput = e => setv(m,'credits',e.target.value);
+      tr.appendChild(el('td',{},ec));
+      AUDS.forEach(a => {
+        const A = AUD[a], td = el('td',{}), w = div({style:{display:'flex',alignItems:'center',gap:'8px',justifyContent:'center'}});
+        const cb = el('input',{type:'checkbox',class:'chk'}); cb.checked = cur(m,A.on)===true; cb.onchange = e => setv(m,A.on,e.target.checked);
+        const pi = numIn(m,A.price,'0.5'); pi.oninput = e => { setv(m,A.price,e.target.value); if (e.target.value!=='' && !cb.checked) { cb.checked = true; setv(m,A.on,true); } };
+        w.appendChild(cb); w.appendChild(pi); td.appendChild(w); tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+  });
+  t.appendChild(tb); wrap.appendChild(t); body.appendChild(wrap);
+  const rr = div({class:'btn-side-row'});
+  saveBtn = el('button',{class:'btn-lift btn-lift-outline',onclick:()=>savePrices()},'');
+  discardBtn = el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ S.priceEdits = {}; rerenderKeepScroll(); }},'Discard');
+  rr.appendChild(saveBtn); rr.appendChild(discardBtn); body.appendChild(rr);
+  upd();
+}
+async function savePrices() {
+  const E = S.priceEdits || {}, ids = Object.keys(E);
+  if (!ids.length) return;
+  const errs = [], writes = [];
+  ids.forEach(id => {
+    const m = S.menu.find(x => x.id===id); if (!m) return;
+    const g = { ...m, ...E[id] };
+    const blank = g.credits==='' || g.credits==null;
+    if ((!isRedeem(m) && blank) || (!blank && (isNaN(Number(g.credits)) || Number(g.credits)<0))) errs.push(`${m.name}: Edge Credits`);
+    AUDS.forEach(a => { if (g[AUD[a].on]===true && !validRM(g[AUD[a].price])) errs.push(`${m.name}: ${a==='Public'?'parents':'staff'} RM`); });
+    const d = { credits: blank ? null : Number(g.credits) };
+    AUDS.forEach(a => { d[AUD[a].on] = g[AUD[a].on]===true; d[AUD[a].price] = validRM(g[AUD[a].price]) ? Number(g[AUD[a].price]) : null; });
+    writes.push([id, d]);
+  });
+  if (errs.length) { toast('Fix: ' + errs.slice(0,3).join(', ') + (errs.length>3 ? ` +${errs.length-3} more` : ''), 5000); return; }
+  try {
+    const b = S.db.batch(); writes.forEach(([id,d]) => b.set(S.db.collection('menu').doc(id), d, { merge:true })); await b.commit();
+    writes.forEach(([id,d]) => { const m = S.menu.find(x => x.id===id); if (m) Object.assign(m, d); });
+    S.priceEdits = {}; toast(`Saved ${writes.length} item${writes.length===1?'':'s'}.`); rerenderKeepScroll();
+  } catch(e) { console.error(e); toast('Error saving. Try again.'); }
 }
 
 async function setSoldOut(m, v) {
@@ -2724,18 +2800,14 @@ function pageMenuEdit() {
   if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box. Campers can add it to an order like any other item.'));
   const cr = el('input',{type:'number',min:'0',step:'1',placeholder:f.kind==='Redeemable'?'Leave blank to hide the price':'0'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
   body.appendChild(field(f.kind==='Redeemable' ? 'Price (Edge Credits, optional)' : 'Price (Edge Credits)', cr));
-  if (f.kind!=='Redeemable') {
-    const pRow = div({class:'chk-box'});
-    const pChk = el('input',{type:'checkbox',id:'menu-pub-chk',class:'chk'});
-    pChk.checked = f.publicOn===true; pChk.onchange = e=>{ f.publicOn=e.target.checked; render(); };
-    const pItem = div({class:'chk-item'}); pItem.appendChild(pChk); pItem.appendChild(el('label',{for:'menu-pub-chk',class:'chk-label'},'Sell to parents & visitors'));
-    pRow.appendChild(pItem);
-    body.appendChild(field('Parents & Visitors', pRow));
-    if (f.publicOn) {
-      const rm = el('input',{type:'number',min:'0',step:'0.5',inputmode:'decimal',placeholder:'e.g. 5'}); rm.value = f.rm ?? ''; rm.oninput = e=>f.rm=e.target.value;
-      body.appendChild(field('Price for parents (RM)', rm));
-    }
-  }
+  AUDS.forEach(a => {
+    const A = AUD[a], id = 'menu-aud-'+a;
+    const r = div({class:'chk-box'});
+    const cb = el('input',{type:'checkbox',id,class:'chk'}); cb.checked = f[A.on]===true; cb.onchange = e=>{ f[A.on]=e.target.checked; render(); };
+    const it = div({class:'chk-item'}); it.appendChild(cb); it.appendChild(el('label',{for:id,class:'chk-label'},`Sell to ${A.label.toLowerCase()}`)); r.appendChild(it);
+    body.appendChild(field(A.label, r));
+    if (f[A.on]) { const i = el('input',{type:'number',min:'0',step:'0.5',inputmode:'decimal',placeholder:'e.g. 5'}); i.value = f[A.price] ?? ''; i.oninput = e=>f[A.price]=e.target.value; body.appendChild(field(`Price for ${A.label.toLowerCase()} (RM)`, i)); }
+  });
   const ta = el('textarea',{placeholder:'What\'s in it — shown to customers'}); ta.value = f.description||''; ta.oninput = e=>f.description=e.target.value;
   body.appendChild(field('Description (optional)', ta));
   const vRow = div({class:'chk-box'});
@@ -2785,12 +2857,11 @@ async function doMenuSave() {
   const red = f.kind==='Redeemable', blank = f.credits==='' || f.credits==null;
   if ((!red && blank) || (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0))) { toast('Set a price in Edge Credits (0 is fine).'); return; }
   if (!f.camps || !f.camps.length) { toast('Tick JuYoung, Oldies or both.'); return; }
-  const pubOn = f.publicOn===true && !red;
-  if (pubOn && (f.rm==='' || f.rm==null || isNaN(Number(f.rm)) || Number(f.rm)<=0)) { toast('Set the RM price for parents.'); return; }
+  for (const a of AUDS) if (f[AUD[a].on]===true && !validRM(f[AUD[a].price])) { toast(`Set the RM price for ${AUD[a].label.toLowerCase()}.`); return; }
   S.loading = true; render();
   try {
     const id = f.id || await nextId('menu');
-    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true, shop:menuShop(f), publicOn:pubOn, rm: pubOn ? Number(f.rm) : null };
+    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true, shop:menuShop(f), publicOn:f.publicOn===true, rm: validRM(f.rm) ? Number(f.rm) : null, staffOn:f.staffOn===true, rmStaff: validRM(f.rmStaff) ? Number(f.rmStaff) : null };
     if (!f.id) data.sort = S.menu.reduce((m,x) => Math.max(m, x.sort||0), 0) + 1;
     if (S.menuDraft && S.menuDraft.loading) { toast('Photos are still loading — try again in a second.'); S.loading = false; render(); return; }
     const prev = f.id ? S.menu.find(x => x.id===f.id) : null;
@@ -2843,7 +2914,7 @@ function settingsTuck(body) {
     'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
   body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
-  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk'], ['Parents & visitors (pay by TnG)', base+'?p']].forEach(([label, url]) => {
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff']].forEach(([label, url]) => {
     const r = div({class:'link-row'});
     const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
     r.appendChild(t);
@@ -3865,7 +3936,7 @@ function ensureItems() {
 async function loadAndStart() {
   render(); // show loading
   const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
-  if (!(bootParams.has('sr') || bootParams.has('p') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
 
   const sess=localStorage.getItem(LS_SESS);
   S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
@@ -3876,8 +3947,8 @@ async function loadAndStart() {
   // Direct-mode links via URL params
   const params=new URLSearchParams(window.location.search);
   const mode=(params.get('mode')||'').toLowerCase();
-  if(params.has('p')){
-    S.pubMode = true; S.kiosk = true; S.menuCamp = PUBLIC; S.menuShop = 'tea'; S.cart = {}; S.page = 'menu';
+  if(params.has('p') || params.has('staff')){
+    S.pubMode = true; S.kiosk = true; S.menuCamp = params.has('staff') ? STAFF : PUBLIC; S.menuShop = 'tea'; S.cart = {}; S.page = 'menu';
   } else if(params.has('sr')){
     S.srMode = true; S.kiosk = true; S.menuCamp = 'Oldies'; S.cart = {}; S.page = 'sr-home';
   } else if(mode==='menu' || mode==='kiosk'){
