@@ -1501,9 +1501,19 @@ const menuCamps = m => (m.camps && m.camps.length) ? m.camps : CAMPS;
 const isRedeem = m => !!m && m.kind==='Redeemable';
 const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
-function visibleMenu() { return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea')); }
+// PARENTS & VISITORS — items ticked "Sell to parents & visitors" with an RM price, from any camp or shop. Paid by TnG QR.
+const PUBLIC = 'Public';
+const isPub = () => S.menuCamp===PUBLIC;
+const isPublicItem = m => !!m && m.publicOn===true && m.rm!=null && m.rm!=='' && !isNaN(Number(m.rm)) && !isRedeem(m);
+const fmtRM = n => 'RM' + (Math.round((Number(n)||0)*100)/100).toFixed(2);
+function menuCartRM() { return menuCartLines().reduce((s,l)=>s+(Number(l.m.rm)||0)*l.q, 0); }
+const cartPriceText = () => isPub() ? fmtRM(menuCartRM()) : (cartHasPaid() ? fmtCr(menuCartCredits()) : 'Redeemable');
+function visibleMenu() {
+  if (isPub()) return S.menu.filter(m => m.visible!==false && isPublicItem(m));
+  return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea'));
+}
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
-const kitchenShopOk = o => !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
+const kitchenShopOk = o => o.camp===PUBLIC || !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
 function kitchenShopPills(body) {
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'SHOP'));
@@ -1556,6 +1566,9 @@ function pageMenuCamp() {
   wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'32px'}},'Are you in JuYoung or Oldies?'));
   wrap.appendChild(el('p',{class:'welcome-sub',style:{marginBottom:'36px'}},'Each campsite has its own menu.'));
   const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
+  const pubCard = div({class:'welcome-card',onclick:()=>{ S.menuCamp=PUBLIC; S.menuShop='tea'; S.cart={}; S.orderForm={tribe:'',name:'',pay:'now'}; S.navStack=[]; S.page='menu'; render(); }});
+  pubCard.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},'Parents & Visitors'));
+  setTimeout(()=>cards.appendChild(pubCard),0);
   CAMPS.forEach(c => { const card = div({class:'welcome-card',onclick:()=>{ S.menuCamp=c; const sh = shopsForCamp(c); S.menuShop = sh.length ? sh[0].id : 'tea'; S.cart={}; S.navStack=[]; S.page = (c==='Oldies' || sh.length>1) ? 'sr-home' : 'menu'; render(); }}); card.appendChild(el('div',{class:'wc-label',style:{fontSize:'22px'}},c)); cards.appendChild(card); });
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
@@ -1584,13 +1597,13 @@ function pageSrHome() {
   wrap.appendChild(col);
   pg.appendChild(wrap); return pg;
 }
-const menuStartBack = () => (S.srMode || S.menuCamp==='Oldies' || shopsForCamp(S.menuCamp).length>1) ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
+const menuStartBack = () => isPub() ? (S.pubMode ? null : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); })) : (S.srMode || S.menuCamp==='Oldies' || shopsForCamp(S.menuCamp).length>1) ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
 
 // CUSTOMER MENU — grid of menu boxes, tap + to add
 function pageMenu() {
   if (!S.menuCamp) { S.page = S.srMode ? 'sr-home' : 'menu-camp'; return S.srMode ? pageSrHome() : pageMenuCamp(); }
   const pg = div({});
-  pg.appendChild(menuHdr(S.menuShop==='tea' && S.menuCamp!=='Oldies' ? `Tuck Shop · ${S.menuCamp}` : shopName(S.menuShop||'tea'), menuStartBack()));
+  pg.appendChild(menuHdr(isPub() ? 'Tuck Shop · Parents & Visitors' : S.menuShop==='tea' && S.menuCamp!=='Oldies' ? `Tuck Shop · ${S.menuCamp}` : shopName(S.menuShop||'tea'), menuStartBack()));
   const body = div({class:'page',style:{paddingBottom:'120px'}});
   const items = visibleMenu();
   if (!items.length) {
@@ -1604,7 +1617,7 @@ function pageMenu() {
   const updateBar = () => {
     const n = menuCartCount();
     bar.innerHTML = ''; bar.style.display = n ? 'flex' : 'none';
-    bar.appendChild(div({class:'cart-bar-info'},`${n} item${n===1?'':'s'} · ${cartHasPaid() ? fmtCr(menuCartCredits()) : 'Redeemable'}`));
+    bar.appendChild(div({class:'cart-bar-info'},`${n} item${n===1?'':'s'} · ${cartPriceText()}`));
     bar.appendChild(el('button',{class:'cart-bar-btn',onclick:()=>go('menu-checkout')},'Review Order →'));
   };
   items.forEach(m => {
@@ -1621,7 +1634,8 @@ function pageMenu() {
     if (tags.childNodes.length) info.appendChild(tags);
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (m.description) info.appendChild(div({class:'menu-desc'},m.description));
-    if (!red || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
+    if (isPub()) info.appendChild(div({class:'shop-price'},fmtRM(m.rm)));
+    else if (!red || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     if (out) { card.appendChild(info); grid.appendChild(card); return; }   // sold out — no + / −
     const qr = div({class:'qty-row'});
     const n = el('div',{class:'qty-n'},String(S.cart[m.id]||0));
@@ -1646,6 +1660,7 @@ function pageMenu() {
 function pageMenuCheckout() {
   const lines = menuCartLines();
   if (!lines.length) { S.page='menu'; return pageMenu(); }
+  if (isPub()) return pagePublicCheckout(lines);
   const pg = div({});
   pg.appendChild(menuHdr('Your Order', ()=>go('menu')));
   const body = div({class:'page page-narrow',style:{paddingBottom:'110px'}});
@@ -1760,7 +1775,72 @@ async function doMenuOrder() {
   S.loading = false; render();
 }
 
-function resetMenu() { S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' }; S.placedOrderId = null; S.navStack = []; S.page = S.srMode ? 'sr-home' : 'menu'; render(); }
+function loadPayQr() {
+  if (S.payQr!==undefined || S._qrLoading || !S.db) return;
+  S._qrLoading = true;
+  S.db.collection('settings').doc('payqr').get().then(d => { S.payQr = d.exists ? (d.data().img||null) : null; })
+    .catch(e => { console.error(e); S.payQr = null; }).finally(() => { S._qrLoading = false; if (['menu-checkout','menu-ok','kitchen'].includes(S.page)) rerenderKeepScroll(); });
+}
+function payQrBlock(total) {
+  loadPayQr();
+  const w = div({style:{textAlign:'center',margin:'18px 0'}});
+  w.appendChild(el('div',{style:{fontSize:'15px',fontWeight:'700',marginBottom:'6px'}},'Pay with Touch \'n Go'));
+  w.appendChild(el('div',{style:{fontSize:'30px',fontWeight:'800',color:'var(--navy)',marginBottom:'12px'}},fmtRM(total)));
+  if (S.payQr) w.appendChild(el('img',{src:S.payQr,alt:'TnG QR',style:{width:'100%',maxWidth:'300px',borderRadius:'12px',border:'1.5px solid var(--border)'}}));
+  else if (S.payQr===undefined) w.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else w.appendChild(div({class:'alert al-red'},'Pay at the counter.'));
+  return w;
+}
+// PUBLIC CHECKOUT — name, RM total, TnG QR. No tribe, no Edge Credits, never touches the Ledger.
+function pagePublicCheckout(lines) {
+  const pg = div({});
+  pg.appendChild(menuHdr('Your Order', ()=>go('menu')));
+  const body = div({class:'page page-narrow',style:{paddingBottom:'110px'}});
+  lines.forEach(l => {
+    const row = div({class:'cart-line'});
+    const info = div({class:'cart-line-info'});
+    info.appendChild(div({class:'cart-line-name'},l.m.name));
+    info.appendChild(div({class:'cart-line-price'},`${fmtRM(l.m.rm)} each`));
+    row.appendChild(info);
+    const qr = div({class:'qty-row',style:{marginTop:'0'}});
+    qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]--; if (!S.cart[l.m.id]) delete S.cart[l.m.id]; render(); }},'−'));
+    qr.appendChild(div({class:'qty-n'},String(l.q)));
+    qr.appendChild(el('button',{class:'qty-btn',onclick:()=>{ S.cart[l.m.id]++; render(); }},'+'));
+    row.appendChild(qr);
+    body.appendChild(row);
+  });
+  const tr = div({class:'total-row'});
+  tr.appendChild(el('span',{},'Total')); tr.appendChild(el('span',{},fmtRM(menuCartRM())));
+  body.appendChild(tr);
+  body.appendChild(field('Your Name', inp('text', S.orderForm.name, '', v=>S.orderForm.name=v)));
+  body.appendChild(el('p',{class:'field-hint'},'After you place the order, pay the total with the QR code and show your payment screen when you collect.'));
+  if (S.loading) body.appendChild(div({class:'loading-pg'},div({class:'spinner'})));
+  else body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%'},onclick:()=>doPublicOrder()},'Place Order'));
+  pg.appendChild(body); return pg;
+}
+async function doPublicOrder() {
+  const lines = menuCartLines().filter(l => isPublicItem(l.m));
+  if (!lines.length) { go('menu'); return; }
+  const name = (S.orderForm.name||'').trim();
+  if (!name) { toast('Enter your name.'); return; }
+  S.loading = true; render();
+  try {
+    const orderId = await nextId('orders');
+    const total = Math.round(menuCartRM()*100)/100;
+    await S.db.collection('orders').doc(orderId).set({
+      orderId, camp:PUBLIC, year:tuckYear(), campLabel:campLabel(PUBLIC), tribe:PUBLIC, name, currency:'RM',
+      items: lines.map(l => ({ menuId:l.m.id, name:l.m.name, qty:l.q, rm:Number(l.m.rm)||0 })),
+      totalRM: total, totalCredits: 0, shop: 'tea', payLater:false, campDay: campDay(), redeemWith:null,
+      status:'pending', createdAt:firebase.firestore.Timestamp.now(), doneAt:null
+    });
+    S.placedRM = total; S.placedTotal = 0; S.placedPayLater = false;
+    S.placedOrderId = orderId; S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' };
+    S.navStack = []; S.page = 'menu-ok';
+  } catch(e) { console.error(e); toast('Error placing order. Try again.'); }
+  S.loading = false; render();
+}
+
+function resetMenu() { S.placedRM = null; S.cart = {}; S.orderForm = { tribe:'', name:'', pay:'now' }; S.placedOrderId = null; S.navStack = []; S.page = S.srMode ? 'sr-home' : 'menu'; render(); }
 
 function pageMenuOk() {
   const pg = div({});
@@ -1769,14 +1849,15 @@ function pageMenuOk() {
   w.appendChild(el('div',{class:'success-icon'},'✅'));
   w.appendChild(el('h2',{style:{marginBottom:'10px'}},'Your order is in!'));
   w.appendChild(el('div',{style:{fontSize:'34px',fontWeight:'800',color:'var(--navy)',marginBottom:'10px'}},S.placedOrderId||''));
-  w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},`Total: ${fmtCr(S.placedTotal)}`));
+  if (S.placedRM!=null) { w.appendChild(payQrBlock(S.placedRM)); w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},'Pay this amount, then show your payment screen when you collect.')); }
+  else w.appendChild(el('p',{style:{fontWeight:'700',marginBottom:'6px'}},`Total: ${fmtCr(S.placedTotal)}`));
   if (S.placedPayLater) w.appendChild(div({class:'alert al-red',style:{maxWidth:'420px',margin:'0 auto 14px'}},`Pay Later: you owe ${fmtCr(S.placedTotal)}. It goes up 5% every day until you pay it back at the shop.`));
   w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'28px'}},'Listen out for your order number.'));
   const dw = div({style:{display:'flex',justifyContent:'center'}});
   dw.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{minWidth:'220px'},onclick:()=>resetMenu()},'New Order'));
   w.appendChild(dw);
   pg.appendChild(w);
-  if (S.kiosk) { const id = S.placedOrderId; setTimeout(() => { if (S.page==='menu-ok' && S.placedOrderId===id) resetMenu(); }, 15000); }
+  if (S.kiosk && S.placedRM==null) { const id = S.placedOrderId; setTimeout(() => { if (S.page==='menu-ok' && S.placedOrderId===id) resetMenu(); }, 15000); }
   return pg;
 }
 
@@ -2233,6 +2314,11 @@ function pageKitchen() {
 
 function orderLinesBox(o) {
   const box = div({class:'order-lines'});
+  if (o.camp===PUBLIC) {
+    (o.items||[]).forEach(li => { const r = div({class:'order-line'}); r.appendChild(el('span',{style:{fontWeight:'700'}},`${li.qty} × ${li.name}`)); r.appendChild(el('span',{},fmtRM((Number(li.rm)||0)*(li.qty||0)))); box.appendChild(r); });
+    const t = div({class:'order-total'}); t.appendChild(el('span',{},'Collect via TnG')); t.appendChild(el('span',{},fmtRM(o.totalRM))); box.appendChild(t);
+    return box;
+  }
   (o.items||[]).forEach(li => {
     const r = div({class:'order-line',style:{gap:'10px',alignItems:'flex-start'}});
     const left = div({style:{flex:'1',minWidth:'0'}});
@@ -2256,7 +2342,8 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'order-id'},o.orderId));
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
-  top.appendChild(shopBadge(orderShop(o)));
+  if (o.camp===PUBLIC) top.appendChild(el('span',{class:'badge',style:{background:'#FEF3C7',color:'#92400E'}},'Public · RM'));
+  else top.appendChild(shopBadge(orderShop(o)));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
   card.appendChild(top);
@@ -2384,7 +2471,10 @@ function kitchenSummary(body) {
 
   const orders = new Set(lines.map(l=>l.o.orderId)).size;
   const sb = div({class:'stat-box'});
-  [[orders,'Orders'],[lines.reduce((s,l)=>s+l.qty,0),'Items Out'],[new Set(lines.map(l=>l.day)).size,'Days']].forEach(([n,lbl]) => {
+  const pubOrders = [...new Map(lines.filter(l=>l.o.camp===PUBLIC).map(l=>[l.o.orderId,l.o])).values()];
+  const stats = [[orders,'Orders'],[lines.reduce((s,l)=>s+l.qty,0),'Items Out'],[new Set(lines.map(l=>l.day)).size,'Days']];
+  if (pubOrders.length) stats.push([fmtRM(pubOrders.reduce((s,o)=>s+(Number(o.totalRM)||0),0)),'TnG (Public)']);
+  stats.forEach(([n,lbl]) => {
     const s = div({class:'stat'}); s.appendChild(el('div',{class:'stat-n'},String(n))); s.appendChild(el('div',{class:'stat-label'},lbl)); sb.appendChild(s);
   });
   body.appendChild(sb);
@@ -2413,7 +2503,7 @@ function kitchenCampPills(body) {
   if (!S.kitchenCamp) S.kitchenCamp = localStorage.getItem('wwsc-kitchen-camp') || 'All';
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
-  [...CAMPS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
+  [...CAMPS,PUBLIC,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
   body.appendChild(p);
 }
 
@@ -2511,7 +2601,35 @@ function kitchenAll(body) {
 }
 
 // EDIT MENU (admin)
+function publicSetupBox(body) {
+  loadPayQr();
+  const box = div({class:'alert',style:{background:'#FFFBEB',border:'1.5px solid #FCD34D',marginBottom:'18px'}});
+  box.appendChild(el('div',{style:{fontWeight:'800',marginBottom:'6px'}},'Parents & Visitors'));
+  const nPub = S.menu.filter(m => m.visible!==false && isPublicItem(m)).length;
+  box.appendChild(el('p',{style:{fontSize:'13px',marginBottom:'10px',lineHeight:'1.6'}},`${nPub} item${nPub===1?'':'s'} on sale to parents. Tick "Sell to parents & visitors" and set an RM price on any item. Pick the Public campsite above to see only those.`));
+  const row = div({style:{display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap'}});
+  if (S.payQr) row.appendChild(el('img',{src:S.payQr,alt:'TnG QR',style:{width:'72px',height:'72px',objectFit:'cover',borderRadius:'8px',border:'1px solid var(--border)'}}));
+  else row.appendChild(el('span',{style:{fontSize:'13px',fontWeight:'700',color:'#B91C1C'}},S.payQr===undefined?'Loading QR…':'No TnG QR yet — parents will be told to pay at the counter.'));
+  const fi = el('input',{type:'file',accept:'image/*',style:{display:'none'}});
+  fi.onchange = async e => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    try {
+      toast('Uploading QR…');
+      const b64 = await resizeImg(file, 900);
+      const img = 'data:image/jpeg;base64,' + b64;
+      await S.db.collection('settings').doc('payqr').set({ img, updatedAt: firebase.firestore.Timestamp.now() });
+      S.payQr = img; toast('TnG QR saved.'); rerenderKeepScroll();
+    } catch(err) { console.error(err); toast('Could not save the QR. Try a smaller screenshot.'); }
+  };
+  row.appendChild(fi);
+  row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>fi.click()},S.payQr?'Change TnG QR':'Upload TnG QR'));
+  const url = location.origin + location.pathname + '?p';
+  row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(url); toast('Parents link copied.'); } catch(e) { toast(url); } }},'Copy parents link'));
+  box.appendChild(row);
+  body.appendChild(box);
+}
 function kitchenMenu(body) {
+  publicSetupBox(body);
   kitchenCampPills(body);
   if (!S.menuShopFilter || !shopList().some(x => x.id===S.menuShopFilter)) S.menuShopFilter = 'tea';
   const sp = div({class:'pills',style:{marginBottom:'14px'}});
@@ -2537,12 +2655,12 @@ function kitchenMenu(body) {
   }
   const shopNow = S.menuShopFilter;
   body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginBottom:'20px'},onclick:()=>{
-    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' ? [S.kitchenCamp] : [...CAMPS]) }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
+    S.menuEdit = { id:null, kind:'Orderable', name:'', description:'', credits:'', visible:true, shop:shopNow, camps: shopNow==='prom' ? ['Oldies'] : (S.kitchenCamp && S.kitchenCamp!=='All' && S.kitchenCamp!==PUBLIC ? [S.kitchenCamp] : [...CAMPS]), publicOn: S.kitchenCamp===PUBLIC, rm:'' }; S.menuDraft = null; S.confirmDel = false; go('menu-edit');
   }},`+ Add ${shopName(shopNow)} Item`));
   if (!S.menu.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No menu items yet.')); return; }
   const grid = div({class:'shop-grid',style:{paddingBottom:'20px'}});
   S.menu.forEach((m, idx) => {
-    if (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp)) return;
+    if (S.kitchenCamp===PUBLIC ? !isPublicItem(m) : (!kitchenCampOk(null) && !menuCamps(m).includes(S.kitchenCamp))) return;
     if (menuShop(m)!==S.menuShopFilter) return;
     const card = div({class:'shop-card'+(isRedeem(m)?' redeem':'')+(isSoldOut(m)?' sold-out':''),style:{cursor:'pointer',opacity:m.visible===false?'.55':'1'},onclick:()=>{ S.menuEdit = { kind:'Orderable', ...m }; S.menuDraft = null; S.confirmDel = false; go('menu-edit'); }});
     const ph = m.photoUrl ? [m.photoUrl] : orderedPhotos(m);
@@ -2556,6 +2674,7 @@ function kitchenMenu(body) {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
+    if (isPublicItem(m)) info.appendChild(div({class:'menu-where',style:{color:'#92400E'}},`Parents: ${fmtRM(m.rm)}`));
     if (menuShop(m)!=='tea') info.appendChild(div({class:'menu-where',style:{color:menuShop(m)==='prom'?'#9D174D':'#166534'}},shopName(menuShop(m))));
     if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
     const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
@@ -2605,6 +2724,18 @@ function pageMenuEdit() {
   if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box. Campers can add it to an order like any other item.'));
   const cr = el('input',{type:'number',min:'0',step:'1',placeholder:f.kind==='Redeemable'?'Leave blank to hide the price':'0'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
   body.appendChild(field(f.kind==='Redeemable' ? 'Price (Edge Credits, optional)' : 'Price (Edge Credits)', cr));
+  if (f.kind!=='Redeemable') {
+    const pRow = div({class:'chk-box'});
+    const pChk = el('input',{type:'checkbox',id:'menu-pub-chk',class:'chk'});
+    pChk.checked = f.publicOn===true; pChk.onchange = e=>{ f.publicOn=e.target.checked; render(); };
+    const pItem = div({class:'chk-item'}); pItem.appendChild(pChk); pItem.appendChild(el('label',{for:'menu-pub-chk',class:'chk-label'},'Sell to parents & visitors'));
+    pRow.appendChild(pItem);
+    body.appendChild(field('Parents & Visitors', pRow));
+    if (f.publicOn) {
+      const rm = el('input',{type:'number',min:'0',step:'0.5',inputmode:'decimal',placeholder:'e.g. 5'}); rm.value = f.rm ?? ''; rm.oninput = e=>f.rm=e.target.value;
+      body.appendChild(field('Price for parents (RM)', rm));
+    }
+  }
   const ta = el('textarea',{placeholder:'What\'s in it — shown to customers'}); ta.value = f.description||''; ta.oninput = e=>f.description=e.target.value;
   body.appendChild(field('Description (optional)', ta));
   const vRow = div({class:'chk-box'});
@@ -2654,10 +2785,12 @@ async function doMenuSave() {
   const red = f.kind==='Redeemable', blank = f.credits==='' || f.credits==null;
   if ((!red && blank) || (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0))) { toast('Set a price in Edge Credits (0 is fine).'); return; }
   if (!f.camps || !f.camps.length) { toast('Tick JuYoung, Oldies or both.'); return; }
+  const pubOn = f.publicOn===true && !red;
+  if (pubOn && (f.rm==='' || f.rm==null || isNaN(Number(f.rm)) || Number(f.rm)<=0)) { toast('Set the RM price for parents.'); return; }
   S.loading = true; render();
   try {
     const id = f.id || await nextId('menu');
-    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true, shop:menuShop(f) };
+    const data = { id, name:f.name.trim(), description:(f.description||'').trim(), credits: blank ? null : Number(f.credits), kind: red ? 'Redeemable' : 'Orderable', camps:f.camps, visible:f.visible!==false, soldOut:f.soldOut===true, shop:menuShop(f), publicOn:pubOn, rm: pubOn ? Number(f.rm) : null };
     if (!f.id) data.sort = S.menu.reduce((m,x) => Math.max(m, x.sort||0), 0) + 1;
     if (S.menuDraft && S.menuDraft.loading) { toast('Photos are still loading — try again in a second.'); S.loading = false; render(); return; }
     const prev = f.id ? S.menu.find(x => x.id===f.id) : null;
@@ -2710,7 +2843,7 @@ function settingsTuck(body) {
     'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
   body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
-  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk'], ['Parents & visitors (pay by TnG)', base+'?p']].forEach(([label, url]) => {
     const r = div({class:'link-row'});
     const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
     r.appendChild(t);
@@ -3732,7 +3865,7 @@ function ensureItems() {
 async function loadAndStart() {
   render(); // show loading
   const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
-  if (!(bootParams.has('sr') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+  if (!(bootParams.has('sr') || bootParams.has('p') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
 
   const sess=localStorage.getItem(LS_SESS);
   S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
@@ -3743,7 +3876,9 @@ async function loadAndStart() {
   // Direct-mode links via URL params
   const params=new URLSearchParams(window.location.search);
   const mode=(params.get('mode')||'').toLowerCase();
-  if(params.has('sr')){
+  if(params.has('p')){
+    S.pubMode = true; S.kiosk = true; S.menuCamp = PUBLIC; S.menuShop = 'tea'; S.cart = {}; S.page = 'menu';
+  } else if(params.has('sr')){
     S.srMode = true; S.kiosk = true; S.menuCamp = 'Oldies'; S.cart = {}; S.page = 'sr-home';
   } else if(mode==='menu' || mode==='kiosk'){
     S.kiosk = mode==='kiosk'; S.cart={}; S.menuCamp=null; S.page='menu-camp';
