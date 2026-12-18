@@ -2529,32 +2529,41 @@ function kitchenTribes(body) {
   orders.forEach(o => {
     const t = o.tribe || '(no tribe)';
     const k = (S.kitchenCamp==='All' || !S.kitchenCamp) ? `${t}|${o.camp||''}` : t;
-    if (!map[k]) map[k] = { tribe:t, camp:o.camp||'', ec:0, now:0, later:0, orders:0, items:0, redeems:0, byItem:{} };
+    if (!map[k]) map[k] = { tribe:t, camp:o.camp||'', rmMode:isAudCamp(o.camp), ec:0, rm:0, now:0, later:0, orders:0, items:0, redeems:0, byItem:{}, people:{} };
     const r = map[k];
     r.orders++;
     const ec = Number(o.totalCredits)||0; r.ec += ec; if (o.payLater) r.later += ec; else r.now += ec;
+    r.rm += Number(o.totalRM)||0;
+    const nm = (o.name||'').trim() || '(no name)', pk = nm.toLowerCase().replace(/\s+/g,' ');
+    const p = r.people[pk] = r.people[pk] || { name:nm, ec:0, rm:0, later:0, items:{} };
+    p.ec += ec; p.rm += Number(o.totalRM)||0; if (o.payLater) p.later += ec;
     (o.items||[]).forEach(li => {
       const q = Number(li.qty)||0; r.items += q; if (li.redeem) r.redeems += q;
-      const b = r.byItem[li.name] = r.byItem[li.name] || { name:li.name, qty:0, ec:0, redeem:!!li.redeem };
-      b.qty += q; b.ec += q*(Number(li.credits)||0);
+      const b = r.byItem[li.name] = r.byItem[li.name] || { name:li.name, qty:0, ec:0, rm:0, redeem:!!li.redeem };
+      b.qty += q; b.ec += q*(Number(li.credits)||0); b.rm += q*(Number(li.rm)||0);
+      p.items[li.name] = (p.items[li.name]||0) + q;
     });
   });
-  const rows = Object.values(map).sort((a,b) => b.ec-a.ec || b.items-a.items || a.tribe.localeCompare(b.tribe));
+  const rows = Object.values(map).sort((a,b) => (a.rmMode-b.rmMode) || b.ec-a.ec || b.rm-a.rm || b.items-a.items || a.tribe.localeCompare(b.tribe));
   if (!rows.length) { body.appendChild(el('p',{style:{color:'var(--gray)',padding:'10px 0'}},'No orders yet.')); return; }
-  const totEc = rows.reduce((s,r)=>s+r.ec,0);
-  body.appendChild(statBox([[totEc,'EC spent'],[orders.length,'Orders'],[rows[0].tribe,'Top tribe']]));
-  const bento = div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(250px,1fr))',gap:'12px'}});
-  rows.forEach((r,i) => {
-    const key = `${r.tribe}|${r.camp}`;
-    const open = S.tribeOpen===key;
-    const tile = div({style:{background:'#fff',border:i===0?'2px solid var(--navy)':'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px',cursor:'pointer',...(open?{gridColumn:'1 / -1'}:{})},onclick:()=>{ S.tribeOpen = open ? null : key; rerenderKeepScroll(); }});
+  const totEc = rows.reduce((s,r)=>s+r.ec,0), totRm = rows.reduce((s,r)=>s+r.rm,0);
+  const st = [[totEc,'EC spent'],[orders.length,'Orders'],[rows[0].tribe,'Top tribe']];
+  if (totRm) st.splice(1,0,[fmtRM(totRm),'RM (TnG)']);
+  body.appendChild(statBox(st));
+  const bento = div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))',gap:'12px',alignItems:'start'}});
+  let rank = 0;
+  rows.forEach(r => {
+    const top = !r.rmMode && rank===0; if (!r.rmMode) rank++;
+    const money = n => r.rmMode ? fmtRM(n) : `${n} EC`;
+    const tile = div({style:{background:'#fff',border:top?'2px solid var(--navy)':'1.5px solid var(--border)',borderRadius:'14px',padding:'14px',display:'flex',flexDirection:'column',gap:'10px'}});
     const head = div({style:{display:'flex',alignItems:'center',gap:'8px'}});
-    head.appendChild(el('span',{class:'badge',style:{background:i===0?'var(--navy)':'#F3F4F6',color:i===0?'#fff':'#374151'}},`#${i+1}`));
-    head.appendChild(div({style:{fontSize:'16px',fontWeight:'700',flex:'1',lineHeight:'1.25'}},r.tribe));
-    if (S.kitchenCamp==='All' || !S.kitchenCamp) head.appendChild(div({style:{fontSize:'12px',color:'var(--gray)',fontWeight:'600'}},r.camp));
+    if (r.rmMode) head.appendChild(el('span',{class:'badge',style:{background:AUD[r.camp].badge[0],color:AUD[r.camp].badge[1]}},'RM'));
+    else head.appendChild(el('span',{class:'badge',style:{background:top?'var(--navy)':'#F3F4F6',color:top?'#fff':'#374151'}},`#${rank}`));
+    head.appendChild(div({style:{fontSize:'16px',fontWeight:'700',flex:'1',lineHeight:'1.25'}},r.rmMode ? AUD[r.camp].label : r.tribe));
+    if (!r.rmMode && (S.kitchenCamp==='All' || !S.kitchenCamp)) head.appendChild(div({style:{fontSize:'12px',color:'var(--gray)',fontWeight:'600'}},r.camp));
     tile.appendChild(head);
     const nums = div({style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'6px'}});
-    [[r.ec,'EC'],[r.orders,'Orders'],[r.items,'Items']].forEach(([n,lbl]) => {
+    [[r.rmMode ? fmtRM(r.rm) : r.ec, r.rmMode ? 'RM' : 'EC'],[r.orders,'Orders'],[r.items,'Items']].forEach(([n,lbl]) => {
       const b = div({style:{background:'#F5F5F5',borderRadius:'10px',padding:'10px 4px',textAlign:'center'}});
       b.appendChild(div({style:{fontSize:'20px',fontWeight:'800',lineHeight:'1'}},String(n)));
       b.appendChild(div({class:'stat-label',style:{marginTop:'4px'}},lbl));
@@ -2562,21 +2571,36 @@ function kitchenTribes(body) {
     });
     tile.appendChild(nums);
     const split = [];
-    if (r.now) split.push(`Pay Now ${r.now}`);
+    if (!r.rmMode && r.now) split.push(`Pay Now ${r.now}`);
     if (r.later) split.push(`Pay Later ${r.later}`);
     if (r.redeems) split.push(`${r.redeems} redeemed`);
     if (split.length) tile.appendChild(div({style:{fontSize:'12px',fontWeight:'600',color:'var(--gray)'}},split.join(' · ')));
+    const sec = t => div({style:{fontSize:'11px',fontWeight:'800',letterSpacing:'.5px',textTransform:'uppercase',color:'var(--gray)',marginTop:'2px'}},t);
+    // every item, no folding
     const items = Object.values(r.byItem).sort((a,b) => b.qty-a.qty || b.ec-a.ec);
-    const list = open ? items : items.slice(0,3);
     const ul = div({style:{borderTop:'1px solid var(--border)',paddingTop:'8px',display:'flex',flexDirection:'column',gap:'4px'}});
-    list.forEach(it => {
+    ul.appendChild(sec('Items'));
+    items.forEach(it => {
       const line = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px'}});
       line.appendChild(div({style:{minWidth:'0'}},`${it.qty}× ${it.name}`));
-      line.appendChild(div({style:{color:'var(--gray)',whiteSpace:'nowrap'}},it.redeem ? 'redeemed' : `${it.ec} EC`));
+      line.appendChild(div({style:{color:'var(--gray)',whiteSpace:'nowrap'}},it.redeem ? 'redeemed' : money(r.rmMode ? it.rm : it.ec)));
       ul.appendChild(line);
     });
     tile.appendChild(ul);
-    if (items.length > 3) tile.appendChild(div({style:{fontSize:'12px',fontWeight:'700',color:'var(--navy)'}},open ? 'Show less' : `+${items.length-3} more · tap to see all`));
+    // who ordered
+    const people = Object.values(r.people).sort((a,b) => (b.ec+b.rm)-(a.ec+a.rm) || a.name.localeCompare(b.name));
+    const pl = div({style:{borderTop:'1px solid var(--border)',paddingTop:'8px',display:'flex',flexDirection:'column',gap:'8px'}});
+    pl.appendChild(sec(`Who ordered (${people.length})`));
+    people.forEach(p => {
+      const w = div({});
+      const top2 = div({style:{display:'flex',justifyContent:'space-between',gap:'10px',fontSize:'14px',fontWeight:'700'}});
+      top2.appendChild(div({style:{minWidth:'0'}},p.name));
+      top2.appendChild(div({style:{whiteSpace:'nowrap'}},money(r.rmMode ? p.rm : p.ec) + (p.later ? ` (${p.later} Pay Later)` : '')));
+      w.appendChild(top2);
+      w.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',lineHeight:'1.4'}},Object.entries(p.items).map(([n,q]) => `${q}× ${n}`).join(', ')));
+      pl.appendChild(w);
+    });
+    tile.appendChild(pl);
     bento.appendChild(tile);
   });
   body.appendChild(bento);
@@ -3975,7 +3999,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797636131';
+const APP_VERSION = '1797636854';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
