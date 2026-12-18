@@ -1497,7 +1497,8 @@ const tuckDoc = () => S.db.collection('settings').doc('tuckshop');
 const tuckYear = () => (S.tuck||{}).year || new Date().getFullYear();
 function campLabel(camp) { return camp ? `${camp} ${tuckYear()}` : ''; }
 function tribesNow() { return ((S.tuck||{}).tribes||{})[S.menuCamp] || []; }
-const menuCamps = m => (m.camps && m.camps.length) ? m.camps : CAMPS;
+const menuCamps = m => Array.isArray(m.camps) ? m.camps : CAMPS;   // [] = not sold to campers (parents/staff only)
+const campsText = m => { const c = menuCamps(m); return !c.length ? 'Not for campers' : c.length===CAMPS.length ? 'JuYoung + Oldies' : c.join(' + ')+' only'; };
 const isRedeem = m => !!m && m.kind==='Redeemable';
 const isSoldOut = m => !!m && m.soldOut===true;
 const hasPrice = m => m && m.credits!=null && m.credits!=='';
@@ -2682,7 +2683,7 @@ function kitchenMenu(body) {
     if (tags.childNodes.length) info.appendChild(tags);
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
-    info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
+    info.appendChild(div({class:'menu-where'},campsText(m)));
     const pr = div({style:{display:'flex',flexWrap:'wrap',gap:'6px',margin:'2px 0 4px'}});
     AUDS.forEach(a => { if (sellsTo(m,a)) pr.appendChild(el('span',{style:{background:AUD[a].badge[0],color:AUD[a].badge[1],fontWeight:'800',fontSize:'13px',padding:'4px 10px',borderRadius:'999px',border:`1.5px solid ${AUD[a].badge[1]}`}},`${a==='Public'?'Parents':'Staff'} ${fmtRM(m[AUD[a].price])}`)); });
     if (pr.childNodes.length) info.appendChild(pr);
@@ -2723,7 +2724,7 @@ function kitchenPrices(body) {
       const tr = el('tr'); if (m.visible===false) tr.style.opacity = '.55';
       const nm = el('td',{style:{textAlign:'left',minWidth:'170px'}});
       nm.appendChild(div({style:{fontWeight:'700'}},m.name||'—'));
-      nm.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},[menuCamps(m).length===CAMPS.length?'JuYoung + Oldies':menuCamps(m).join(' + '), isRedeem(m)?'Redeemable':'', m.visible===false?'Hidden':'', isSoldOut(m)?'Sold out':''].filter(Boolean).join(' · ')));
+      nm.appendChild(div({style:{fontSize:'12px',color:'var(--gray)'}},[campsText(m), isRedeem(m)?'Redeemable':'', m.visible===false?'Hidden':'', isSoldOut(m)?'Sold out':''].filter(Boolean).join(' · ')));
       tr.appendChild(nm);
       const ec = numIn(m,'credits','1'); ec.placeholder = isRedeem(m) ? '—' : '0'; ec.oninput = e => setv(m,'credits',e.target.value);
       tr.appendChild(el('td',{},ec));
@@ -2830,7 +2831,8 @@ function pageMenuEdit() {
     w.appendChild(cb); w.appendChild(el('label',{for:id,class:'chk-label'},c));
     cRow.appendChild(w);
   });
-  body.appendChild(field('On the menu at', cRow));
+  body.appendChild(field('Campers who can order it', cRow));
+  body.appendChild(el('p',{class:'field-hint'},'Untick both to sell only to parents & visitors and/or staff.'));
   vRow.appendChild(sItem);
   body.appendChild(field('Visibility', vRow));
 
@@ -2856,7 +2858,8 @@ async function doMenuSave() {
   if (!(f.name||'').trim()) { toast('Give it a name.'); return; }
   const red = f.kind==='Redeemable', blank = f.credits==='' || f.credits==null;
   if ((!red && blank) || (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0))) { toast('Set a price in Edge Credits (0 is fine).'); return; }
-  if (!f.camps || !f.camps.length) { toast('Tick JuYoung, Oldies or both.'); return; }
+  if (!f.camps) f.camps = [];
+  if (!f.camps.length && !AUDS.some(a => f[AUD[a].on]===true)) { toast('Tick a campsite, or sell it to parents/staff.'); return; }
   for (const a of AUDS) if (f[AUD[a].on]===true && !validRM(f[AUD[a].price])) { toast(`Set the RM price for ${AUD[a].label.toLowerCase()}.`); return; }
   S.loading = true; render();
   try {
@@ -3971,7 +3974,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797635444';
+const APP_VERSION = '1797635962';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
