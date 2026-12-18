@@ -1520,7 +1520,7 @@ function menuCartRM() { return menuCartLines().reduce((s,l)=>s+(Number(audPrice(
 const cartPriceText = () => isPub() ? fmtRM(menuCartRM()) : (cartHasPaid() ? fmtCr(menuCartCredits()) : 'Redeemable');
 function visibleMenu() {
   if (isPub()) return S.menu.filter(m => m.visible!==false && sellsTo(m, S.menuCamp));
-  return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea'));
+  return S.menu.filter(m => m.visible!==false && menuCamps(m).includes(S.menuCamp) && menuShop(m)===(S.menuShop||'tea') && (isRedeem(m) || hasPrice(m)));   // no EC price = not for campers
 }
 const kitchenCampOk = c => !S.kitchenCamp || S.kitchenCamp==='All' || c===S.kitchenCamp;
 const kitchenShopOk = o => isAudCamp(o.camp) || !S.kitchenShop || S.kitchenShop==='all' || orderShop(o)===S.kitchenShop;
@@ -1890,7 +1890,7 @@ const shopLabel = (id, camp) => id==='tea' && camp && camp!=='Oldies' ? 'Tuck Sh
 const shopShort = id => id==='prom' ? 'Prom' : id==='tea' ? 'Tea' : shopName(id);
 // shops a camper at this camp can order from
 function shopsForCamp(camp) {
-  const has = id => S.menu.some(m => m.visible!==false && menuCamps(m).includes(camp) && menuShop(m)===id);
+  const has = id => S.menu.some(m => m.visible!==false && menuCamps(m).includes(camp) && menuShop(m)===id && (isRedeem(m) || hasPrice(m)));
   return shopList().filter(x => camp==='Oldies' ? (x.id==='tea' || x.id==='prom' || has(x.id)) : x.id!=='prom' && has(x.id))
     .sort((a,b) => (b.id==='prom') - (a.id==='prom'));   // Prom Night Cart stays on top
 }
@@ -2682,7 +2682,7 @@ function kitchenMenu(body) {
     if (isSoldOut(m)) tags.appendChild(el('span',{class:'soldout-tag'},'Sold out'));
     if (tags.childNodes.length) info.appendChild(tags);
     info.appendChild(div({class:'shop-name'},m.name||'—'));
-    if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
+    if (hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},campsText(m)));
     const pr = div({style:{display:'flex',flexWrap:'wrap',gap:'6px',margin:'2px 0 4px'}});
     AUDS.forEach(a => { if (sellsTo(m,a)) pr.appendChild(el('span',{style:{background:AUD[a].badge[0],color:AUD[a].badge[1],fontWeight:'800',fontSize:'13px',padding:'4px 10px',borderRadius:'999px',border:`1.5px solid ${AUD[a].badge[1]}`}},`${a==='Public'?'Parents':'Staff'} ${fmtRM(m[AUD[a].price])}`)); });
@@ -2752,7 +2752,7 @@ async function savePrices() {
     const m = S.menu.find(x => x.id===id); if (!m) return;
     const g = { ...m, ...E[id] };
     const blank = g.credits==='' || g.credits==null;
-    if ((!isRedeem(m) && blank) || (!blank && (isNaN(Number(g.credits)) || Number(g.credits)<0))) errs.push(`${m.name}: Edge Credits`);
+    if (!blank && (isNaN(Number(g.credits)) || Number(g.credits)<0)) errs.push(`${m.name}: Edge Credits`);
     AUDS.forEach(a => { if (g[AUD[a].on]===true && !validRM(g[AUD[a].price])) errs.push(`${m.name}: ${a==='Public'?'parents':'staff'} RM`); });
     const d = { credits: blank ? null : Number(g.credits) };
     AUDS.forEach(a => { d[AUD[a].on] = g[AUD[a].on]===true; d[AUD[a].price] = validRM(g[AUD[a].price]) ? Number(g[AUD[a].price]) : null; });
@@ -2799,8 +2799,9 @@ function pageMenuEdit() {
   if (!f.kind) f.kind = 'Orderable';
   body.appendChild(field('Type', sel(f.kind, ['Orderable','Redeemable'], v=>{ f.kind=v; render(); })));
   if (f.kind==='Redeemable') body.appendChild(el('p',{class:'field-hint'},'Shown on the menu in a red box. Campers can add it to an order like any other item.'));
-  const cr = el('input',{type:'number',min:'0',step:'1',placeholder:f.kind==='Redeemable'?'Leave blank to hide the price':'0'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
-  body.appendChild(field(f.kind==='Redeemable' ? 'Price (Edge Credits, optional)' : 'Price (Edge Credits)', cr));
+  const cr = el('input',{type:'number',min:'0',step:'1',placeholder:'Blank = not sold to campers'}); cr.value = f.credits ?? ''; cr.oninput = e=>f.credits=e.target.value;
+  body.appendChild(field('Price (Edge Credits, optional)', cr));
+  body.appendChild(el('p',{class:'field-hint'},'Leave blank if campers don\'t buy it — it won\'t show on camper menus.'));
   AUDS.forEach(a => {
     const A = AUD[a], id = 'menu-aud-'+a;
     const r = div({class:'chk-box'});
@@ -2857,7 +2858,7 @@ async function doMenuSave() {
   const f = S.menuEdit;
   if (!(f.name||'').trim()) { toast('Give it a name.'); return; }
   const red = f.kind==='Redeemable', blank = f.credits==='' || f.credits==null;
-  if ((!red && blank) || (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0))) { toast('Set a price in Edge Credits (0 is fine).'); return; }
+  if (!blank && (isNaN(Number(f.credits)) || Number(f.credits)<0)) { toast('Edge Credits must be a number.'); return; }
   if (!f.camps) f.camps = [];
   if (!f.camps.length && !AUDS.some(a => f[AUD[a].on]===true)) { toast('Tick a campsite, or sell it to parents/staff.'); return; }
   for (const a of AUDS) if (f[AUD[a].on]===true && !validRM(f[AUD[a].price])) { toast(`Set the RM price for ${AUD[a].label.toLowerCase()}.`); return; }
@@ -3974,7 +3975,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797635962';
+const APP_VERSION = '1797636131';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
