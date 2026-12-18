@@ -2354,6 +2354,7 @@ function orderTicket(o, done) {
   top.appendChild(el('span',{class:'badge b-booth'},o.tribe||'—'));
   if (o.name) top.appendChild(el('span',{style:{fontWeight:'700',fontSize:'14px'}},o.name));
   if (isAudCamp(o.camp)) top.appendChild(el('span',{class:'badge',style:{background:AUD[o.camp].badge[0],color:AUD[o.camp].badge[1]}},`${o.camp} · RM`));
+  if (o.freewill) top.appendChild(el('span',{class:'badge',style:{background:'#DCFCE7',color:'#166534'}},'Freewill'));
   else top.appendChild(shopBadge(orderShop(o)));
   if (o.payLater) top.appendChild(el('span',{class:'badge al-red'},'Pay Later'));
   if (o.redeemWith) top.appendChild(el('span',{class:'badge',style:{background:'#EDE9FE',color:'#5B21B6'}},o.redeemWith));
@@ -2617,7 +2618,7 @@ function publicSetupBox(body) {
   const box = div({class:'alert',style:{background:'#FFFBEB',border:'1.5px solid #FCD34D',marginBottom:'18px'}});
   box.appendChild(el('div',{style:{fontWeight:'800',marginBottom:'6px'}},'Parents, Visitors & Staff'));
   const nP = S.menu.filter(m => m.visible!==false && sellsTo(m,PUBLIC)).length, nS = S.menu.filter(m => m.visible!==false && sellsTo(m,STAFF)).length;
-  box.appendChild(el('p',{style:{fontSize:'13px',marginBottom:'10px',lineHeight:'1.6'}},`On sale: ${nP} to parents & visitors, ${nS} to staff. Set prices fastest in the Prices tab. Both pay by the TnG QR below.`));
+  box.appendChild(el('p',{style:{fontSize:'13px',marginBottom:'10px',lineHeight:'1.6'}},`On sale: ${nP} to parents & visitors, ${nS} to staff. Set prices in Order Management → Prices. Both pay by this TnG QR.`));
   const row = div({style:{display:'flex',gap:'12px',alignItems:'center',flexWrap:'wrap'}});
   if (S.payQr) row.appendChild(el('img',{src:S.payQr,alt:'TnG QR',style:{width:'72px',height:'72px',objectFit:'cover',borderRadius:'8px',border:'1px solid var(--border)'}}));
   else row.appendChild(el('span',{style:{fontSize:'13px',fontWeight:'700',color:'#B91C1C'}},S.payQr===undefined?'Loading QR…':'No TnG QR yet — parents will be told to pay at the counter.'));
@@ -2634,13 +2635,10 @@ function publicSetupBox(body) {
   };
   row.appendChild(fi);
   row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>fi.click()},S.payQr?'Change TnG QR':'Upload TnG QR'));
-  AUDS.forEach(a => { const url = location.origin + location.pathname + '?' + AUD[a].param;
-    row.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(url); toast(`${AUD[a].label} link copied.`); } catch(e) { toast(url); } }},`Copy ${a==='Public'?'parents':'staff'} link`)); });
   box.appendChild(row);
   body.appendChild(box);
 }
 function kitchenMenu(body) {
-  publicSetupBox(body);
   kitchenCampPills(body);
   if (!S.menuShopFilter || !shopList().some(x => x.id===S.menuShopFilter)) S.menuShopFilter = 'tea';
   const sp = div({class:'pills',style:{marginBottom:'14px'}});
@@ -2891,6 +2889,7 @@ function settingsTuck(body) {
   if (!S.tuckForm) S.tuckForm = { camp: CAMPS[0], year: t.year || new Date().getFullYear(), tribesText: ((t.tribes||{})[CAMPS[0]]||[]).join('\n') };
   const f = S.tuckForm;
   body.appendChild(el('div',{class:'section-title'},'Tuck Shop'));
+  publicSetupBox(body);
   body.appendChild(el('p',{style:{fontSize:'13px',color:'var(--gray)',marginBottom:'12px',lineHeight:'1.6'}},
     'Customers pick JuYoung or Oldies before they see the menu, then pick their tribe from that campsite\'s list. Orders are tagged with the campsite and year.'));
   const yr = el('input',{type:'number',min:'2020',max:'2100'}); yr.value = f.year; yr.oninput = e => f.year = parseInt(e.target.value)||'';
