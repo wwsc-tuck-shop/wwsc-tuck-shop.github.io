@@ -2683,7 +2683,9 @@ function kitchenMenu(body) {
     info.appendChild(div({class:'shop-name'},m.name||'—'));
     if (!isRedeem(m) || hasPrice(m)) info.appendChild(div({class:'shop-price'},fmtCr(m.credits)));
     info.appendChild(div({class:'menu-where'},menuCamps(m).length===CAMPS.length ? 'JuYoung + Oldies' : menuCamps(m).join(' + ')+' only'));
-    AUDS.forEach(a => { if (sellsTo(m,a)) info.appendChild(div({class:'menu-where',style:{color:AUD[a].badge[1]}},`${a==='Public'?'Parents':'Staff'}: ${fmtRM(m[AUD[a].price])}`)); });
+    const pr = div({style:{display:'flex',flexWrap:'wrap',gap:'6px',margin:'2px 0 4px'}});
+    AUDS.forEach(a => { if (sellsTo(m,a)) pr.appendChild(el('span',{style:{background:AUD[a].badge[0],color:AUD[a].badge[1],fontWeight:'800',fontSize:'13px',padding:'4px 10px',borderRadius:'999px',border:`1.5px solid ${AUD[a].badge[1]}`}},`${a==='Public'?'Parents':'Staff'} ${fmtRM(m[AUD[a].price])}`)); });
+    if (pr.childNodes.length) info.appendChild(pr);
     if (menuShop(m)!=='tea') info.appendChild(div({class:'menu-where',style:{color:menuShop(m)==='prom'?'#9D174D':'#166534'}},shopName(menuShop(m))));
     if (m.visible===false) info.appendChild(el('span',{class:'badge b-cancelled',style:{alignSelf:'flex-start'}},'Hidden'));
     const mv = d => el('button',{class:'qty-btn',title:d<0?'Move earlier':'Move later',onclick:e=>{ e.stopPropagation(); moveMenu(idx, d); }},d<0?'‹':'›');
