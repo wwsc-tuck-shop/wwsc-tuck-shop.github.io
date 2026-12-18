@@ -1588,7 +1588,7 @@ function pageMenuCamp() {
 function pageSrHome() {
   const pg = div({});
   const camp = S.srMode ? 'Oldies' : (S.menuCamp || 'Oldies');
-  if (!S.srMode) pg.appendChild(menuHdr(camp, ()=>{ S.page='menu-camp'; render(); }));
+  if (!S.srMode) pg.appendChild(menuHdr(camp, S.jrMode ? null : ()=>{ S.page='menu-camp'; render(); }));
   const wrap = div({class:'welcome-wrap'});
   if (camp==='Oldies') {
     wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'52px',color:'var(--navy)'}},'Konnichiwa!'));
@@ -1607,7 +1607,7 @@ function pageSrHome() {
   wrap.appendChild(col);
   pg.appendChild(wrap); return pg;
 }
-const menuStartBack = () => isPub() ? (S.pubMode ? null : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); })) : (S.srMode || S.menuCamp==='Oldies' || shopsForCamp(S.menuCamp).length>1) ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
+const menuStartBack = () => S.jrMode ? (shopsForCamp('JuYoung').length>1 ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : null) : isPub() ? (S.pubMode ? null : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); })) : (S.srMode || S.menuCamp==='Oldies' || shopsForCamp(S.menuCamp).length>1) ? (()=>{ S.cart={}; S.navStack=[]; S.page='sr-home'; render(); }) : (()=>{ S.cart={}; S.navStack=[]; S.page='menu-camp'; render(); });
 
 // CUSTOMER MENU — grid of menu boxes, tap + to add
 function pageMenu() {
@@ -2915,7 +2915,7 @@ function settingsTuck(body) {
     'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
   body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
-  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff']].forEach(([label, url]) => {
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['JuYoung campers', base+'?jr'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
     const r = div({class:'link-row'});
     const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
     r.appendChild(t);
@@ -3937,7 +3937,7 @@ function ensureItems() {
 async function loadAndStart() {
   render(); // show loading
   const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
-  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootParams.has('jr') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
 
   const sess=localStorage.getItem(LS_SESS);
   S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
@@ -3948,7 +3948,10 @@ async function loadAndStart() {
   // Direct-mode links via URL params
   const params=new URLSearchParams(window.location.search);
   const mode=(params.get('mode')||'').toLowerCase();
-  if(params.has('p') || params.has('staff')){
+  if(params.has('jr')){
+    S.jrMode = true; S.kiosk = true; S.menuCamp = 'JuYoung'; S.cart = {}; const sh = shopsForCamp('JuYoung');
+    S.menuShop = sh.length ? sh[0].id : 'tea'; S.page = sh.length>1 ? 'sr-home' : 'menu';
+  } else if(params.has('p') || params.has('staff')){
     S.pubMode = true; S.kiosk = true; S.menuCamp = params.has('staff') ? STAFF : PUBLIC; S.menuShop = 'tea'; S.cart = {}; S.page = 'menu';
   } else if(params.has('sr')){
     S.srMode = true; S.kiosk = true; S.menuCamp = 'Oldies'; S.cart = {}; S.page = 'sr-home';
@@ -3968,7 +3971,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797635368';
+const APP_VERSION = '1797635444';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
