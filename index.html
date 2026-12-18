@@ -3966,7 +3966,21 @@ async function loadAndStart() {
   }
 }
 
+// AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
+// fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
+const APP_VERSION = '1797635368';
+async function checkVersion() {
+  try {
+    const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
+    const m = t.match(/const APP_VERSION = '(\d+)'/);
+    if (m && m[1] !== APP_VERSION) {
+      const p = new URLSearchParams(location.search); if (p.get('v') === m[1]) return;
+      p.set('v', m[1]); location.replace(location.pathname + '?' + p.toString().replace(/=(?=&|$)/g,''));
+    }
+  } catch(e) {}
+}
 async function boot() {
+  checkVersion();
   // Use saved config override if admin reconfigured, else use baked-in
   const savedCfg = localStorage.getItem(LS_FB);
   const cfg = savedCfg ? JSON.parse(savedCfg) : BAKED_FB;
