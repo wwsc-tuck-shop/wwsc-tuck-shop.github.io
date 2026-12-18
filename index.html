@@ -2495,8 +2495,11 @@ function kitchenSummary(body) {
 
   body.appendChild(el('div',{class:'section-title'},'What went out each day'));
   body.appendChild(pivotTable('item','day',lines,null,dayLabel));
-  body.appendChild(el('div',{class:'section-title'},'What each tribe ordered'));
-  body.appendChild(pivotTable('item','tribe',lines));
+  const tribeLines = lines.filter(l => !isAudCamp(l.o.camp));
+  if (tribeLines.length) {
+    body.appendChild(el('div',{class:'section-title'},'What each tribe ordered'));
+    body.appendChild(pivotTable('item','tribe',tribeLines));
+  }
   body.appendChild(el('div',{class:'section-title'},'Items out by hour'));
   body.appendChild(pivotTable('hour','day',lines,hourLabel,dayLabel));
 
@@ -2512,19 +2515,21 @@ function exportOrdersCsv(lines) {
   document.body.appendChild(a); a.click(); a.remove();
 }
 
-function kitchenCampPills(body) {
+function kitchenCampPills(body, tribesOnly) {
   if (!S.kitchenCamp) S.kitchenCamp = localStorage.getItem('wwsc-kitchen-camp') || 'All';
+  if (tribesOnly && isAudCamp(S.kitchenCamp)) S.kitchenCamp = 'All';
   const p = div({class:'pills',style:{marginBottom:'18px'}});
   p.appendChild(el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',alignSelf:'center',marginRight:'4px'}},'CAMPSITE'));
-  [...CAMPS,...AUDS,'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
+  [...CAMPS,...(tribesOnly?[]:AUDS),'All'].forEach(c => p.appendChild(el('span',{class:'pill'+(S.kitchenCamp===c?' active':''),onclick:()=>{ S.kitchenCamp=c; try{localStorage.setItem('wwsc-kitchen-camp',c);}catch(e){} rerenderKeepScroll(); }},c)));
   body.appendChild(p);
 }
 
 // BY TRIBE — which tribe ordered what, how much, ranked by Edge Credits spent
 function kitchenTribes(body) {
-  kitchenCampPills(body);
+  kitchenCampPills(body, true);
   kitchenShopPills(body);
-  const orders = S.orders.filter(o => o.status!=='cancelled' && kitchenCampOk(o.camp) && kitchenShopOk(o));
+  // Staff and Parents & Visitors aren't tribes — their orders live in All Orders and Summary
+  const orders = S.orders.filter(o => o.status!=='cancelled' && !isAudCamp(o.camp) && kitchenCampOk(o.camp) && kitchenShopOk(o));
   const map = {};
   orders.forEach(o => {
     const t = o.tribe || '(no tribe)';
@@ -3999,7 +4004,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797636854';
+const APP_VERSION = '1797637031';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
