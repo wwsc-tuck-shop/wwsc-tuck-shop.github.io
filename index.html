@@ -1420,6 +1420,7 @@ function pageWelcome() {
   cards.appendChild(card('Inventory Management', ()=>checkAdmin(()=>go('home'))));
   cards.appendChild(card('Order Management', ()=>checkAdmin(()=>{ S.kitchenTab='make'; go('kitchen'); })));
   cards.appendChild(card('Ledger', ()=>checkAdmin(()=>go('ledger'))));
+  cards.appendChild(card('Team Feedback', ()=>{ S.fbMode=false; S.fb={}; go('fb'); }));
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
 }
@@ -2312,12 +2313,13 @@ function pageKitchen() {
   pg.appendChild(hdr('Order Management', null, ()=>goWelcome(), '⚙', ()=>checkAdmin(()=>{ S.tuckForm=null; go('settings'); })));
   const body = div({class:'page'});
   const pills = div({class:'pills'});
-  [['make','To Make'],['all','All Orders'],['tribes','By Tribe'],['summary','Summary'],['menu','Edit Menu'],['prices','Prices']].forEach(([k,lbl]) =>
+  [['make','To Make'],['all','All Orders'],['tribes','By Tribe'],['summary','Summary'],['menu','Edit Menu'],['prices','Prices'],['feedback','Feedback']].forEach(([k,lbl]) =>
     pills.appendChild(el('span',{class:'pill'+(S.kitchenTab===k?' active':''),onclick:()=>{S.kitchenTab=k;render();}},lbl)));
   body.appendChild(pills);
   if (S.kitchenTab==='summary') kitchenSummary(body);
   else if (S.kitchenTab==='menu') kitchenMenu(body);
   else if (S.kitchenTab==='prices') kitchenPrices(body);
+  else if (S.kitchenTab==='feedback') kitchenFeedback(body);
   else if (S.kitchenTab==='all') kitchenAll(body);
   else if (S.kitchenTab==='tribes') kitchenTribes(body);
   else kitchenMake(body);
@@ -2976,7 +2978,7 @@ function settingsTuck(body) {
     'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
   body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
-  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['JuYoung campers', base+'?jr'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['JuYoung campers', base+'?jr'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff'], ['Team feedback (Tuck Shop crew)', base+'?fb'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
     const r = div({class:'link-row'});
     const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
     r.appendChild(t);
@@ -3965,6 +3967,209 @@ function pageLoading() {
 }
 
 
+
+// ─── TEAM FEEDBACK (?fb) ─────────────────────────────
+// One record per person at settings/fb2026_<name>. Sections tagged both / Oldies / JuYoung.
+const FB_YEAR = 2026;
+const FB_PEOPLE = [['Khai Ling','Oldies'],['Hui Qing','Oldies'],['Joo Xian','Oldies'],['Lynette','JuYoung'],['Dorcas','JuYoung']];
+const FB = [
+ { id:'overall', title:'Overall', who:'both', qs:[
+   { id:'score', type:'scale', max:10, q:'How was camp for you overall?', lo:'Rough', hi:'Amazing' },
+   { id:'best', type:'textarea', q:'Best moment at the tuck shop' },
+   { id:'worst', type:'textarea', q:'Worst moment, or what stressed you most' } ]},
+ { id:'prep', title:'Prep before camp', who:'both', qs:[
+   { id:'ready', type:'scale', max:5, q:'How ready did you feel on Day 1?', lo:'Lost', hi:'Fully ready' },
+   { id:'unclear', type:'textarea', q:'What was unclear before camp? (menu, your role, budget, purchasing, claims)' },
+   { id:'earlier', type:'textarea', q:'What should be decided or bought earlier next year, and by when?' } ]},
+ { id:'menu', title:'Menu and demand', who:'both', qs:[
+   { id:'best', type:'text', q:'Best seller' },
+   { id:'flop', type:'text', q:'What flopped or barely sold' },
+   { id:'ranout', type:'textarea', q:'What ran out, and on which day?' },
+   { id:'asked', type:'textarea', q:"What did campers ask for that we didn't have?" },
+   { id:'size', type:'choice', q:'Menu size', opts:['Too small','About right','Too big'] } ]},
+ { id:'kitchen', title:'Food prep and kitchen', who:'both', qs:[
+   { id:'smooth', type:'scale', max:5, q:'How smooth was food prep?', lo:'Chaos', hi:'Smooth' },
+   { id:'slow', type:'textarea', q:'What took the most time to make? (e.g. dango, kanten, noodles)' },
+   { id:'issues', type:'textarea', q:'Hygiene, flies, rain, fridge or storage problems' },
+   { id:'change', type:'textarea', q:'What would you prep differently? (batch size, timing, who does what)' } ]},
+ { id:'hours', title:'Opening hours and schedule', who:'both', qs:[
+   { id:'match', type:'choice', q:'Did our opening hours match when campers actually came?', opts:['Mostly yes','Sometimes','Mostly no'] },
+   { id:'dead', type:'textarea', q:'Dead slots: when did nobody come?' },
+   { id:'rush', type:'textarea', q:"Rush slots: when couldn't we keep up?" },
+   { id:'rest', type:'scale', max:5, q:'Did you get enough rest?', lo:'Burnt out', hi:'Plenty' } ]},
+ { id:'ec', title:'Edge Credits and pricing', who:'both', qs:[
+   { id:'price', type:'choice', q:'Our prices felt', opts:['Too cheap','About right','Too expensive'] },
+   { id:'understand', type:'textarea', q:'Did campers understand Edge Credits? What confused them?' },
+   { id:'activities', type:'textarea', q:'Anything to fix with Activities (how and when EC was given out)?' } ]},
+ { id:'paylater', title:'Pay Later and the Ledger', who:'Oldies', hint:'Oldies only', qs:[
+   { id:'taught', type:'scale', max:5, q:'Did Pay Later actually teach campers about credit?', lo:'Not at all', hi:'Very much' },
+   { id:'worked', type:'textarea', q:'What worked about it?' },
+   { id:'hard', type:'textarea', q:'What was confusing or hard to track? (interest, 2PM cutoff, repayments, CP)' },
+   { id:'keep', type:'choice', q:'Keep Pay Later next year?', opts:['Yes','Yes, with changes','No'] } ]},
+ { id:'prom', title:'Prom Night Cart', who:'Oldies', hint:'Oldies only', qs:[
+   { id:'score', type:'scale', max:5, q:'How did the Prom Night Cart go?', lo:'Flop', hi:'Great' },
+   { id:'stock', type:'textarea', q:'What sold out, and what was left over?' },
+   { id:'services', type:'textarea', q:'Makeup and hair services: worth doing again?' },
+   { id:'change', type:'textarea', q:'One change for next year' } ]},
+ { id:'app', title:'The app', who:'both', qs:[
+   { id:'use', type:'choice', q:'How much did you use the app?', opts:['A lot','Some','Barely','Not at all'] },
+   { id:'easy', type:'scale', max:5, q:'How easy was it to use?', lo:'Painful', hi:'Easy' },
+   { id:'blocked', type:'textarea', q:"What stopped you using it, or what broke? (WiFi, didn't know how, items not added…)" },
+   { id:'want', type:'textarea', q:'One feature you want next year' } ]},
+ { id:'final', title:'Final day, parents and staff sales', who:'both', qs:[
+   { id:'combine', type:'scale', max:5, q:'How did combining JuYoung and Oldies on the final day go?', lo:'Messy', hi:'Smooth' },
+   { id:'wrong', type:'textarea', q:'What went wrong on the final day?' },
+   { id:'sales', type:'textarea', q:'Selling to parents and staff (TnG, freewill): keep, change or drop?' } ]},
+ { id:'team', title:'Team and communication', who:'both', qs:[
+   { id:'fair', type:'scale', max:5, q:'Was the workload split fairly?', lo:'Very unfair', hi:'Very fair' },
+   { id:'comms', type:'textarea', q:'Handovers and group chat: what to fix?' },
+   { id:'shoutout', type:'textarea', q:'Shout-out: who carried, and how?' },
+   { id:'again', type:'choice', q:'Would you serve in Tuck Shop again?', opts:['Yes','Maybe','No'] } ]},
+ { id:'kaizen', title:'Kaizen for 2027', who:'both', qs:[
+   { id:'keep', type:'textarea', q:'KEEP: one thing we must do again' },
+   { id:'stop', type:'textarea', q:'STOP: one thing we should drop' },
+   { id:'start', type:'textarea', q:'START: one thing we should try' },
+   { id:'else', type:'textarea', q:'Anything else?' } ]}
+];
+const fbDocId = n => `fb${FB_YEAR}_${n.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`;
+const fbRef = n => S.db.collection('settings').doc(fbDocId(n));
+const fbSections = camp => FB.filter(x => x.who==='both' || x.who===camp);
+const fbQid = (sec,q) => `${sec.id}__${q.id}`;
+function fbSave(final) {
+  const F = S.fb; if (!F || !F.name) return Promise.resolve();
+  clearTimeout(S._fbT);
+  const data = { name:F.name, camp:F.camp, year:FB_YEAR, answers:F.ans||{}, updatedAt:firebase.firestore.Timestamp.now() };
+  if (final) data.submitted = true;
+  if (S._fbStatus) S._fbStatus.textContent = 'Saving…';
+  return fbRef(F.name).set(data, { merge:true })
+    .then(() => { if (S._fbStatus) S._fbStatus.textContent = 'Saved'; })
+    .catch(e => { console.error(e); if (S._fbStatus) S._fbStatus.textContent = 'Not saved — check your connection'; throw e; });
+}
+function fbSet(qid, v) { const F = S.fb; F.ans = F.ans || {}; F.ans[qid] = v; if (S._fbStatus) S._fbStatus.textContent = 'Typing…'; clearTimeout(S._fbT); S._fbT = setTimeout(()=>fbSave().catch(()=>{}), 1200); }
+function fbChoiceRow(opts, cur, onPick) {
+  const row = div({class:'pills',style:{marginBottom:'6px'}});
+  opts.forEach(o => { const p = el('span',{class:'pill'+(String(cur)===String(o)?' active':'')},String(o));
+    p.onclick = () => { row.querySelectorAll('.pill').forEach(x=>x.classList.remove('active')); p.classList.add('active'); onPick(o); }; row.appendChild(p); });
+  return row;
+}
+function fbQuestion(sec, q) {
+  const F = S.fb, id = fbQid(sec,q), cur = (F.ans||{})[id];
+  const w = div({style:{marginBottom:'20px'}});
+  w.appendChild(div({style:{fontWeight:'700',fontSize:'15px',marginBottom:'8px',lineHeight:'1.4'}},q.q));
+  if (q.type==='scale') {
+    const nums = Array.from({length:q.max},(_,i)=>i+1);
+    w.appendChild(fbChoiceRow(nums, cur, v => fbSet(id, v)));
+    if (q.lo) w.appendChild(div({style:{display:'flex',justifyContent:'space-between',fontSize:'12px',color:'var(--gray)',maxWidth:q.max>5?'520px':'260px'}},el('span',{},`1 = ${q.lo}`), el('span',{},`${q.max} = ${q.hi}`)));
+  } else if (q.type==='choice') {
+    w.appendChild(fbChoiceRow(q.opts, cur, v => fbSet(id, v)));
+  } else {
+    const i = q.type==='text' ? el('input',{type:'text'}) : el('textarea',{style:{minHeight:'90px'}});
+    i.value = cur||''; i.oninput = e => fbSet(id, e.target.value);
+    w.appendChild(i);
+  }
+  return w;
+}
+function pageFeedback() {
+  const pg = div({});
+  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>goWelcome()));
+  const body = div({class:'page page-narrow',style:{paddingBottom:'120px'}});
+  const F = S.fb = S.fb || {};
+  if (!F.name) {
+    body.appendChild(el('h2',{style:{marginBottom:'6px'}},`WWSC ${FB_YEAR} · Kaizen`));
+    body.appendChild(el('p',{class:'sub'},'Who are you? You only see the questions for your camp. Answers save as you type, so you can stop and come back.'));
+    const g = div({class:'loc-grid'});
+    FB_PEOPLE.forEach(([n,c]) => {
+      const b = el('button',{class:'loc-btn'},`${n} · ${c}`);
+      b.onclick = () => { F.name=n; F.camp=c; F.ans={}; F.loading=true; render();
+        fbRef(n).get().then(d => { if (d.exists) { F.ans = d.data().answers||{}; F.submitted = !!d.data().submitted; } })
+          .catch(e => console.error(e)).finally(() => { F.loading=false; render(); }); };
+      g.appendChild(b);
+    });
+    body.appendChild(g); pg.appendChild(body); return pg;
+  }
+  if (F.loading) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); pg.appendChild(body); return pg; }
+  if (F.done) {
+    const w = div({class:'success-wrap'});
+    w.appendChild(el('div',{class:'success-icon'},'🙏'));
+    w.appendChild(el('h2',{style:{marginBottom:'10px'}},`Thank you, ${F.name}!`));
+    w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'24px'}},'Your feedback is in. You can still go back and change it.'));
+    w.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ F.done=false; render(); }},'Edit my answers'));
+    pg.appendChild(w); return pg;
+  }
+  const top = div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',marginBottom:'14px'}});
+  top.appendChild(div({style:{fontWeight:'800'}},`${F.name} · ${F.camp}`));
+  const st = el('span',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)'}},F.submitted?'Submitted · edits save automatically':'Saved'); S._fbStatus = st;
+  top.appendChild(st);
+  body.appendChild(top);
+  body.appendChild(el('span',{style:{fontSize:'13px',color:'var(--navy)',fontWeight:'700',cursor:'pointer'},onclick:()=>{ fbSave().catch(()=>{}); S.fb={}; render(); }},'Not you? Switch name'));
+  fbSections(F.camp).forEach((sec,i) => {
+    body.appendChild(el('div',{class:'section-title',style:{marginTop:'26px'}},`${i+1}. ${sec.title}${sec.hint?` · ${sec.hint}`:''}`));
+    sec.qs.forEach(q => body.appendChild(fbQuestion(sec,q)));
+  });
+  body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginTop:'10px'},onclick:async()=>{
+    try { await fbSave(true); F.submitted=true; F.done=true; render(); } catch(e) { toast('Could not submit. Check your connection and try again.'); }
+  }},'Submit feedback'));
+  pg.appendChild(body); return pg;
+}
+// RESULTS — Order Management → Feedback
+function kitchenFeedback(body) {
+  if (S.fbAll===undefined) {
+    S.fbAll = null;
+    Promise.all(FB_PEOPLE.map(([n]) => fbRef(n).get().then(d => d.exists ? d.data() : null).catch(()=>null)))
+      .then(arr => { S.fbAll = arr.filter(Boolean); if (S.page==='kitchen' && S.kitchenTab==='feedback') rerenderKeepScroll(); });
+  }
+  if (S.fbAll===null) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); return; }
+  const tools = div({style:{display:'flex',gap:'10px',flexWrap:'wrap',marginBottom:'14px'}});
+  const link = location.origin + location.pathname + '?fb';
+  tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(link); toast('Feedback link copied.'); } catch(e) { toast(link); } }},'Copy feedback link'));
+  tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ S.fbAll=undefined; rerenderKeepScroll(); }},'Refresh'));
+  tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>fbCsv()},'Download CSV'));
+  body.appendChild(tools);
+  const pill = div({class:'pills',style:{marginBottom:'14px'}});
+  ['All',...CAMPS].forEach(c => pill.appendChild(el('span',{class:'pill'+((S.fbCamp||'All')===c?' active':''),onclick:()=>{ S.fbCamp=c; rerenderKeepScroll(); }},c)));
+  body.appendChild(pill);
+  const camp = S.fbCamp||'All';
+  const people = FB_PEOPLE.filter(([n,c]) => camp==='All' || c===camp);
+  const status = div({style:{display:'flex',flexWrap:'wrap',gap:'8px',marginBottom:'20px'}});
+  people.forEach(([n,c]) => { const d = S.fbAll.find(x=>x.name===n); const lbl = !d ? 'Not started' : d.submitted ? 'Submitted' : 'In progress';
+    const pal = !d ? ['#F3F4F6','#6B7280'] : d.submitted ? ['#DCFCE7','#166534'] : ['#FEF3C7','#92400E'];
+    status.appendChild(el('span',{class:'badge',style:{background:pal[0],color:pal[1],fontSize:'13px',padding:'6px 10px'}},`${n} · ${lbl}`)); });
+  body.appendChild(status);
+  const docs = S.fbAll.filter(d => camp==='All' || d.camp===camp);
+  FB.filter(sec => camp==='All' || sec.who==='both' || sec.who===camp).forEach((sec,i) => {
+    body.appendChild(el('div',{class:'section-title',style:{marginTop:'22px'}},`${i+1}. ${sec.title}${sec.hint?` · ${sec.hint}`:''}`));
+    sec.qs.forEach(q => {
+      const id = fbQid(sec,q);
+      const who = docs.filter(d => (sec.who==='both' || sec.who===d.camp));
+      const card = div({style:{background:'#fff',border:'1.5px solid var(--border)',borderRadius:'12px',padding:'12px 14px',marginBottom:'10px'}});
+      card.appendChild(div({style:{fontWeight:'700',marginBottom:'8px'}},q.q));
+      if (q.type==='scale') {
+        const vals = who.map(d => Number((d.answers||{})[id])).filter(v => v>0);
+        const avg = c => { const v = who.filter(d=>d.camp===c).map(d=>Number((d.answers||{})[id])).filter(v=>v>0); return v.length ? (v.reduce((a,b)=>a+b,0)/v.length).toFixed(1) : '—'; };
+        card.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',fontWeight:'700',marginBottom:'6px'}},
+          `Average ${vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1) : '—'} / ${q.max}` + (sec.who==='both' && camp==='All' ? ` · Oldies ${avg('Oldies')} · JuYoung ${avg('JuYoung')}` : '')));
+      }
+      if (!who.length) card.appendChild(div({style:{color:'var(--gray)',fontSize:'13px'}},'No answers yet.'));
+      who.forEach(d => {
+        const a = (d.answers||{})[id];
+        const r = div({style:{display:'flex',gap:'10px',padding:'6px 0',borderTop:'1px solid #F1F1F1',fontSize:'14px',lineHeight:'1.45'}});
+        r.appendChild(div({style:{fontWeight:'700',minWidth:'92px'}},d.name));
+        r.appendChild(div({style:{whiteSpace:'pre-wrap',color:a===undefined||a===''?'var(--gray)':'#111'}},a===undefined||a==='' ? '—' : String(a)));
+        card.appendChild(r);
+      });
+      body.appendChild(card);
+    });
+  });
+}
+function fbCsv() {
+  const esc = v => `"${String(v==null?'':v).replace(/"/g,'""')}"`;
+  const rows = [['Name','Camp','Section','Question','Answer']];
+  (S.fbAll||[]).forEach(d => FB.forEach(sec => { if (sec.who!=='both' && sec.who!==d.camp) return;
+    sec.qs.forEach(q => rows.push([d.name, d.camp, sec.title, q.q, (d.answers||{})[fbQid(sec,q)]])); }));
+  const blob = new Blob(['\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\n')], { type:'text/csv' });
+  const a = el('a',{href:URL.createObjectURL(blob),download:`tuck-shop-feedback-${FB_YEAR}.csv`}); document.body.appendChild(a); a.click(); a.remove();
+}
+
 // ─── RENDER ───────────────────────────────────────────
 function render() {
   const app=document.getElementById('app');
@@ -3974,7 +4179,7 @@ function render() {
     'detail':pageDetail,'add':pageAdd,'edit':pageEdit,
     'pin':pagePin,'settings':pageSettings,
     'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
-    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,
+    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,'fb':pageFeedback,
     'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'owing':pageOwing,'repay':pageRepay,
     'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
   };
@@ -3988,7 +4193,7 @@ function render() {
 
 // ─── BOOT ─────────────────────────────────────────────
 // Inventory is only downloaded for staff pages; camper menu links skip it (it carries every item photo)
-const CUSTOMER_PAGES = ['sr-home','menu-camp','menu','menu-checkout','menu-ok'];
+const CUSTOMER_PAGES = ['sr-home','menu-camp','menu','menu-checkout','menu-ok','fb'];
 let _itemsSub = null;
 function ensureItems() {
   if (!_itemsSub) _itemsSub = subscribeItems().catch(e => { console.error(e); _itemsSub = null; S.items = S.items || []; })
@@ -3998,7 +4203,7 @@ function ensureItems() {
 async function loadAndStart() {
   render(); // show loading
   const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
-  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootParams.has('jr') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootParams.has('jr') || bootParams.has('fb') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
 
   const sess=localStorage.getItem(LS_SESS);
   S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
@@ -4009,7 +4214,9 @@ async function loadAndStart() {
   // Direct-mode links via URL params
   const params=new URLSearchParams(window.location.search);
   const mode=(params.get('mode')||'').toLowerCase();
-  if(params.has('jr')){
+  if(params.has('fb')){
+    S.fbMode = true; S.kiosk = true; S.fb = {}; S.page = 'fb';
+  } else if(params.has('jr')){
     S.jrMode = true; S.kiosk = true; S.menuCamp = 'JuYoung'; S.cart = {}; const sh = shopsForCamp('JuYoung');
     S.menuShop = sh.length ? sh[0].id : 'tea'; S.page = sh.length>1 ? 'sr-home' : 'menu';
   } else if(params.has('p') || params.has('staff')){
@@ -4032,7 +4239,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797637139';
+const APP_VERSION = '1797863999';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
