@@ -1420,7 +1420,7 @@ function pageWelcome() {
   cards.appendChild(card('Inventory Management', ()=>checkAdmin(()=>go('home'))));
   cards.appendChild(card('Order Management', ()=>checkAdmin(()=>{ S.kitchenTab='make'; go('kitchen'); })));
   cards.appendChild(card('Ledger', ()=>checkAdmin(()=>go('ledger'))));
-  cards.appendChild(card('Team Feedback', ()=>{ S.fbMode=false; S.fb={}; go('fb'); }));
+  cards.appendChild(card('Team Feedback', ()=>{ S.fbMode=false; go('fb-home'); }));
   wrap.appendChild(cards);
   pg.appendChild(wrap); return pg;
 }
@@ -4069,14 +4069,34 @@ function fbQuestion(sec, q) {
   }
   return w;
 }
+// Main page → Team Feedback: give or view
+function pageFeedbackHome() {
+  const pg = div({});
+  pg.appendChild(menuHdr('Team Feedback', ()=>goWelcome()));
+  const wrap = div({class:'welcome-wrap'});
+  wrap.appendChild(el('h1',{class:'welcome-title',style:{fontSize:'34px'}},'Team Feedback'));
+  wrap.appendChild(el('p',{class:'welcome-sub'},`WWSC ${FB_YEAR} · Tuck Shop kaizen`));
+  const cards = div({class:'welcome-cards',style:{maxWidth:'640px'}});
+  const card = (label, onclick) => { const c = div({class:'welcome-card', onclick}); c.appendChild(el('div',{class:'wc-label'},label)); return c; };
+  cards.appendChild(card('Give Feedback', ()=>{ S.fb={}; go('fb'); }));
+  cards.appendChild(card('View Feedback', ()=>checkAdmin(()=>{ S.fbAll=undefined; S.fbsAll=undefined; go('fb-view'); })));
+  wrap.appendChild(cards); pg.appendChild(wrap); return pg;
+}
+function pageFeedbackView() {
+  const pg = div({});
+  pg.appendChild(menuHdr('View Feedback', ()=>go('fb-home')));
+  const body = div({class:'page'});
+  kitchenFeedback(body);
+  pg.appendChild(body); return pg;
+}
 function pageFeedback() {
   const pg = div({});
-  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>goWelcome()));
+  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>go('fb-home')));
   const body = div({class:'page page-narrow',style:{paddingBottom:'120px'}});
   const F = S.fb = S.fb || {};
   if (!F.name) {
     body.appendChild(el('h2',{style:{marginBottom:'6px'}},`WWSC ${FB_YEAR} · Kaizen`));
-    body.appendChild(el('p',{class:'sub'},'Who are you? You only see the questions for your camp. Answers save as you type, so you can stop and come back.'));
+    body.appendChild(el('p',{class:'sub'},'Tuck Shop team: tap your name. You only see the questions for your camp. Answers save as you type, so you can stop and come back.'));
     const g = div({class:'loc-grid'});
     FB_PEOPLE.forEach(([n,c]) => {
       const b = el('button',{class:'loc-btn'},`${n} · ${c}`);
@@ -4085,7 +4105,12 @@ function pageFeedback() {
           .catch(e => console.error(e)).finally(() => { F.loading=false; render(); }); };
       g.appendChild(b);
     });
-    body.appendChild(g); pg.appendChild(body); return pg;
+    body.appendChild(g);
+    body.appendChild(el('div',{class:'section-title',style:{marginTop:'24px'}},'Not in the Tuck Shop team?'));
+    const nd = el('button',{class:'loc-btn',style:{width:'100%'}},'Non-dept member (WWSC staff, onlooker)');
+    nd.onclick = () => { S.fbs = {}; go('fbs'); };
+    body.appendChild(nd);
+    pg.appendChild(body); return pg;
   }
   if (F.loading) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); pg.appendChild(body); return pg; }
   if (F.done) {
@@ -4128,7 +4153,7 @@ function kitchenFeedback(body) {
   if (S.fbAll===undefined) {
     S.fbAll = null;
     Promise.all(FB_PEOPLE.map(([n]) => fbRef(n).get().then(d => d.exists ? d.data() : null).catch(()=>null)))
-      .then(arr => { S.fbAll = arr.filter(Boolean); if (S.page==='kitchen' && S.kitchenTab==='feedback') rerenderKeepScroll(); });
+      .then(arr => { S.fbAll = arr.filter(Boolean); if ((S.page==='kitchen' && S.kitchenTab==='feedback') || S.page==='fb-view') rerenderKeepScroll(); });
   }
   if (S.fbAll===null) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); return; }
   const tools = div({style:{display:'flex',gap:'10px',flexWrap:'wrap',marginBottom:'14px'}});
@@ -4216,7 +4241,7 @@ function fbsSave(final) {
 const fbsQueue = () => { if (S._fbStatus) S._fbStatus.textContent = 'Typing…'; clearTimeout(S._fbsT); S._fbsT = setTimeout(()=>fbsSave().catch(()=>{}), 1200); };
 function pageFeedbackStaff() {
   const pg = div({});
-  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>goWelcome()));
+  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>{ S.fb={}; go('fb'); }));
   const body = div({class:'page page-narrow',style:{paddingBottom:'120px'}});
   const F = S.fbs = S.fbs || {};
   if (!F.id) {
@@ -4266,7 +4291,7 @@ function feedbackStaffResults(body) {
   if (S.fbsAll===undefined) {
     S.fbsAll = null;
     fbsRef().get().then(d => { S.fbsAll = d.exists ? Object.values(d.data().entries||{}).filter(e => (e.name||'').trim()) : []; })
-      .catch(e => { console.error(e); S.fbsAll = []; }).finally(() => { if (S.page==='kitchen' && S.kitchenTab==='feedback') rerenderKeepScroll(); });
+      .catch(e => { console.error(e); S.fbsAll = []; }).finally(() => { if ((S.page==='kitchen' && S.kitchenTab==='feedback') || S.page==='fb-view') rerenderKeepScroll(); });
   }
   if (S.fbsAll===null) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); return; }
   const all = [...S.fbsAll].sort((a,b) => tsMs(a.updatedAt)-tsMs(b.updatedAt));
@@ -4303,7 +4328,7 @@ function render() {
     'detail':pageDetail,'add':pageAdd,'edit':pageEdit,
     'pin':pagePin,'settings':pageSettings,
     'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
-    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,'fb':pageFeedback,'fbs':pageFeedbackStaff,
+    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,'fb':pageFeedback,'fbs':pageFeedbackStaff,'fb-home':pageFeedbackHome,'fb-view':pageFeedbackView,
     'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'owing':pageOwing,'repay':pageRepay,
     'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
   };
@@ -4365,7 +4390,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797929644';
+const APP_VERSION = '1797929899';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
