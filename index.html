@@ -4212,18 +4212,12 @@ function fbCsv() {
 // Light "customer experience" form. Everyone's answers live in one doc: settings/fbs2026 → entries.{id}.
 // The id is kept on the device so people can come back and edit; the name is just a field they can change.
 const FBS = [
-  { id:'visit', type:'choice', q:'Which tuck shop did you go to?', opts:['Oldies (Japanese Tea Shop)','JuYoung','Both','Only watched'] },
-  { id:'tried', type:'text', q:'What did you buy or try?' },
-  { id:'overall', type:'scale', max:5, q:'Overall, how was the tuck shop?', lo:'Bad', hi:'Loved it' },
-  { id:'taste', type:'scale', max:5, q:'Food and drinks', lo:'Not nice', hi:'Very nice' },
-  { id:'price', type:'choice', q:'Prices felt', opts:['Too cheap','About right','Too pricey','Didn\'t buy'] },
-  { id:'ordering', type:'scale', max:5, q:'How easy was ordering and paying? (link, QR, TnG)', lo:'Confusing', hi:'Easy' },
+  { id:'bought', type:'textarea', q:'Did you buy anything? If so, what was it?' },
+  { id:'vibe', type:'scale', max:5, q:'Overall, how was the tuck shop vibe?', lo:'Meh', hi:'Loved it' },
   { id:'wait', type:'choice', q:'Waiting time', opts:['Quick','OK','Too long'] },
-  { id:'vibe', type:'scale', max:5, q:'Look and vibe of the shop (theme, decor, crew)', lo:'Meh', hi:'Great' },
+  { id:'taste', type:'scale', max:5, q:'Food and drinks', lo:'Not nice', hi:'Very nice' },
   { id:'campers', type:'textarea', q:'What did you see or hear from campers about the tuck shop?' },
   { id:'add', type:'textarea', q:'One thing we should add next year' },
-  { id:'fix', type:'textarea', q:'One thing we should fix' },
-  { id:'again', type:'choice', q:'Would you buy from us again?', opts:['Yes','Maybe','No'] },
   { id:'else', type:'textarea', q:'Anything else?' }
 ];
 const fbsRef = () => S.db.collection('settings').doc(`fbs${FB_YEAR}`);
@@ -4259,7 +4253,7 @@ function pageFeedbackStaff() {
     pg.appendChild(w); return pg;
   }
   body.appendChild(el('h2',{style:{marginBottom:'6px'}},`WWSC ${FB_YEAR} · Tuck Shop`));
-  body.appendChild(el('p',{class:'sub'},'For WWSC staff who visited or watched the tuck shop. 2 minutes, all optional except your name.'));
+  body.appendChild(el('p',{class:'sub'},'For WWSC staff who visited or watched the tuck shop. 1 minute, all optional except your name.'));
   const nameRow = div({style:{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap',fontSize:'18px',fontWeight:'700',margin:'8px 0 6px'}});
   nameRow.appendChild(el('span',{},"I'm"));
   const ni = el('input',{type:'text',placeholder:'your name',style:{flex:'1',minWidth:'160px',fontSize:'18px',fontWeight:'700'}}); ni.value = F.name||'';
@@ -4390,7 +4384,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797929899';
+const APP_VERSION = '1797930010';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
