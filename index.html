@@ -2978,7 +2978,7 @@ function settingsTuck(body) {
     'Kiosk mode for a customer iPad: only the menu, with no way back to the rest of the app. Reload the page to exit.'));
   body.appendChild(btn('btn-lift btn-lift-outline','Launch Menu Kiosk',()=>{ S.kiosk=true; S.srMode=false; S.navStack=[]; startMenu(); }));
   body.appendChild(el('div',{class:'section-title',style:{marginTop:'18px'}},'Links to share'));
-  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['JuYoung campers', base+'?jr'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff'], ['Team feedback (Tuck Shop crew)', base+'?fb'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
+  [['Oldies campers (Konnichiwa page)', base+'?sr'], ['JuYoung campers', base+'?jr'], ['Parents & visitors (pay by TnG)', base+'?p'], ['Staff (pay by TnG)', base+'?staff'], ['Team feedback (Tuck Shop crew)', base+'?fb'], ['Staff & onlooker feedback', base+'?fbs'], ['Any camper (asks JuYoung or Oldies)', base+'?mode=menu'], ['Menu kiosk for an iPad', base+'?mode=kiosk']].forEach(([label, url]) => {
     const r = div({class:'link-row'});
     const t = div({class:'link-text'}); t.appendChild(div({class:'link-label'},label)); t.appendChild(div({class:'link-url'},url));
     r.appendChild(t);
@@ -4113,6 +4113,18 @@ function pageFeedback() {
 }
 // RESULTS — Order Management → Feedback
 function kitchenFeedback(body) {
+  const which = div({class:'pills',style:{marginBottom:'14px'}});
+  [['team','Tuck Shop team'],['staff','Staff & onlookers']].forEach(([k,l]) => which.appendChild(el('span',{class:'pill'+((S.fbView||'team')===k?' active':''),onclick:()=>{ S.fbView=k; rerenderKeepScroll(); }},l)));
+  body.appendChild(which);
+  if (S.fbView==='staff') {
+    const tools = div({style:{display:'flex',gap:'10px',flexWrap:'wrap',marginBottom:'14px'}});
+    const link = location.origin + location.pathname + '?fbs';
+    tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:async()=>{ try { await navigator.clipboard.writeText(link); toast('Staff feedback link copied.'); } catch(e) { toast(link); } }},'Copy staff feedback link'));
+    tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ S.fbsAll=undefined; rerenderKeepScroll(); }},'Refresh'));
+    tools.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>fbsCsv()},'Download CSV'));
+    body.appendChild(tools);
+    feedbackStaffResults(body); return;
+  }
   if (S.fbAll===undefined) {
     S.fbAll = null;
     Promise.all(FB_PEOPLE.map(([n]) => fbRef(n).get().then(d => d.exists ? d.data() : null).catch(()=>null)))
@@ -4170,6 +4182,118 @@ function fbCsv() {
   const a = el('a',{href:URL.createObjectURL(blob),download:`tuck-shop-feedback-${FB_YEAR}.csv`}); document.body.appendChild(a); a.click(); a.remove();
 }
 
+
+// ─── STAFF & ONLOOKER FEEDBACK (?fbs) ─────────────────
+// Light "customer experience" form. Everyone's answers live in one doc: settings/fbs2026 → entries.{id}.
+// The id is kept on the device so people can come back and edit; the name is just a field they can change.
+const FBS = [
+  { id:'visit', type:'choice', q:'Which tuck shop did you go to?', opts:['Oldies (Japanese Tea Shop)','JuYoung','Both','Only watched'] },
+  { id:'tried', type:'text', q:'What did you buy or try?' },
+  { id:'overall', type:'scale', max:5, q:'Overall, how was the tuck shop?', lo:'Bad', hi:'Loved it' },
+  { id:'taste', type:'scale', max:5, q:'Food and drinks', lo:'Not nice', hi:'Very nice' },
+  { id:'price', type:'choice', q:'Prices felt', opts:['Too cheap','About right','Too pricey','Didn\'t buy'] },
+  { id:'ordering', type:'scale', max:5, q:'How easy was ordering and paying? (link, QR, TnG)', lo:'Confusing', hi:'Easy' },
+  { id:'wait', type:'choice', q:'Waiting time', opts:['Quick','OK','Too long'] },
+  { id:'vibe', type:'scale', max:5, q:'Look and vibe of the shop (theme, decor, crew)', lo:'Meh', hi:'Great' },
+  { id:'campers', type:'textarea', q:'What did you see or hear from campers about the tuck shop?' },
+  { id:'add', type:'textarea', q:'One thing we should add next year' },
+  { id:'fix', type:'textarea', q:'One thing we should fix' },
+  { id:'again', type:'choice', q:'Would you buy from us again?', opts:['Yes','Maybe','No'] },
+  { id:'else', type:'textarea', q:'Anything else?' }
+];
+const fbsRef = () => S.db.collection('settings').doc(`fbs${FB_YEAR}`);
+function fbsId() { let id = null; try { id = localStorage.getItem('wwsc-fbs-id'); } catch(e) {} if (!id) { id = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); try { localStorage.setItem('wwsc-fbs-id', id); } catch(e) {} } return id; }
+function fbsSave(final) {
+  const F = S.fbs; clearTimeout(S._fbsT);
+  if (!(F.name||'').trim()) { if (S._fbStatus) S._fbStatus.textContent = 'Type your name to start saving'; return Promise.resolve(); }
+  const entry = { name:F.name.trim(), answers:F.ans||{}, updatedAt:firebase.firestore.Timestamp.now() };
+  if (final || F.submitted) entry.submitted = true;
+  if (S._fbStatus) S._fbStatus.textContent = 'Saving…';
+  return fbsRef().set({ year:FB_YEAR, entries:{ [F.id]: entry } }, { merge:true })
+    .then(() => { if (S._fbStatus) S._fbStatus.textContent = 'Saved'; })
+    .catch(e => { console.error(e); if (S._fbStatus) S._fbStatus.textContent = 'Not saved — check your connection'; throw e; });
+}
+const fbsQueue = () => { if (S._fbStatus) S._fbStatus.textContent = 'Typing…'; clearTimeout(S._fbsT); S._fbsT = setTimeout(()=>fbsSave().catch(()=>{}), 1200); };
+function pageFeedbackStaff() {
+  const pg = div({});
+  pg.appendChild(menuHdr('Tuck Shop Feedback', S.fbMode ? null : ()=>goWelcome()));
+  const body = div({class:'page page-narrow',style:{paddingBottom:'120px'}});
+  const F = S.fbs = S.fbs || {};
+  if (!F.id) {
+    F.id = fbsId(); F.ans = {}; F.name = ''; F.loading = true;
+    fbsRef().get().then(d => { const e = d.exists ? ((d.data().entries||{})[F.id]) : null; if (e) { F.name = e.name||''; F.ans = e.answers||{}; F.submitted = !!e.submitted; } })
+      .catch(e => console.error(e)).finally(() => { F.loading = false; if (S.page==='fbs') render(); });
+  }
+  if (F.loading) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); pg.appendChild(body); return pg; }
+  if (F.done) {
+    const w = div({class:'success-wrap'});
+    w.appendChild(el('div',{class:'success-icon'},'🍵'));
+    w.appendChild(el('h2',{style:{marginBottom:'10px'}},`Arigatou, ${F.name}!`));
+    w.appendChild(el('p',{style:{color:'var(--gray)',marginBottom:'24px'}},'Thanks for helping us make the tuck shop better. You can still change your answers.'));
+    w.appendChild(el('button',{class:'btn-lift btn-lift-outline',onclick:()=>{ F.done=false; render(); }},'Edit my answers'));
+    pg.appendChild(w); return pg;
+  }
+  body.appendChild(el('h2',{style:{marginBottom:'6px'}},`WWSC ${FB_YEAR} · Tuck Shop`));
+  body.appendChild(el('p',{class:'sub'},'For WWSC staff who visited or watched the tuck shop. 2 minutes, all optional except your name.'));
+  const nameRow = div({style:{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap',fontSize:'18px',fontWeight:'700',margin:'8px 0 6px'}});
+  nameRow.appendChild(el('span',{},"I'm"));
+  const ni = el('input',{type:'text',placeholder:'your name',style:{flex:'1',minWidth:'160px',fontSize:'18px',fontWeight:'700'}}); ni.value = F.name||'';
+  ni.oninput = e => { F.name = e.target.value; fbsQueue(); };
+  nameRow.appendChild(ni);
+  nameRow.appendChild(el('span',{},'and here\'s my feedback.'));
+  body.appendChild(nameRow);
+  const st = el('div',{style:{fontSize:'12px',fontWeight:'700',color:'var(--gray)',marginBottom:'18px'}},F.submitted?'Submitted · edits save automatically':(F.name?'Saved':'Type your name to start saving')); S._fbStatus = st;
+  body.appendChild(st);
+  FBS.forEach(q => {
+    const cur = (F.ans||{})[q.id];
+    const w = div({style:{marginBottom:'20px'}});
+    w.appendChild(div({style:{fontWeight:'700',fontSize:'15px',marginBottom:'8px',lineHeight:'1.4'}},q.q));
+    const setv = v => { F.ans = F.ans||{}; F.ans[q.id] = v; fbsQueue(); };
+    if (q.type==='scale') {
+      w.appendChild(fbChoiceRow(Array.from({length:q.max},(_,i)=>i+1), cur, setv));
+      w.appendChild(div({style:{display:'flex',justifyContent:'space-between',fontSize:'12px',color:'var(--gray)',maxWidth:'260px'}},el('span',{},`1 = ${q.lo}`),el('span',{},`${q.max} = ${q.hi}`)));
+    } else if (q.type==='choice') w.appendChild(fbChoiceRow(q.opts, cur, setv));
+    else { const i = q.type==='text' ? el('input',{type:'text'}) : el('textarea',{style:{minHeight:'80px'}}); i.value = cur||''; i.oninput = e => setv(e.target.value); w.appendChild(i); }
+    body.appendChild(w);
+  });
+  body.appendChild(el('button',{class:'btn-lift btn-lift-outline',style:{width:'100%',marginTop:'6px'},onclick:async()=>{
+    if (!(F.name||'').trim()) { toast('Type your name first.'); ni.focus(); return; }
+    try { await fbsSave(true); F.submitted = true; F.done = true; render(); } catch(e) { toast('Could not submit. Check your connection and try again.'); }
+  }},'Submit feedback'));
+  pg.appendChild(body); return pg;
+}
+function feedbackStaffResults(body) {
+  if (S.fbsAll===undefined) {
+    S.fbsAll = null;
+    fbsRef().get().then(d => { S.fbsAll = d.exists ? Object.values(d.data().entries||{}).filter(e => (e.name||'').trim()) : []; })
+      .catch(e => { console.error(e); S.fbsAll = []; }).finally(() => { if (S.page==='kitchen' && S.kitchenTab==='feedback') rerenderKeepScroll(); });
+  }
+  if (S.fbsAll===null) { body.appendChild(div({class:'loading-pg'},div({class:'spinner'}))); return; }
+  const all = [...S.fbsAll].sort((a,b) => tsMs(a.updatedAt)-tsMs(b.updatedAt));
+  const sub = all.filter(e=>e.submitted).length;
+  body.appendChild(div({style:{fontSize:'14px',fontWeight:'700',marginBottom:'16px'}},`${all.length} response${all.length===1?'':'s'} · ${sub} submitted`));
+  if (!all.length) { body.appendChild(el('p',{style:{color:'var(--gray)'}},'No responses yet. Share the link above.')); return; }
+  FBS.forEach(q => {
+    const card = div({style:{background:'#fff',border:'1.5px solid var(--border)',borderRadius:'12px',padding:'12px 14px',marginBottom:'10px'}});
+    card.appendChild(div({style:{fontWeight:'700',marginBottom:'8px'}},q.q));
+    if (q.type==='scale') { const v = all.map(e=>Number((e.answers||{})[q.id])).filter(x=>x>0);
+      card.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',fontWeight:'700',marginBottom:'6px'}},`Average ${v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1):'—'} / ${q.max} · ${v.length} answered`)); }
+    if (q.type==='choice') { const cnt = {}; all.forEach(e => { const a = (e.answers||{})[q.id]; if (a) cnt[a]=(cnt[a]||0)+1; });
+      card.appendChild(div({style:{fontSize:'13px',color:'var(--gray)',fontWeight:'700',marginBottom:'6px'}},Object.entries(cnt).map(([k,n])=>`${k}: ${n}`).join(' · ') || 'No answers yet')); }
+    all.forEach(e => { const a = (e.answers||{})[q.id]; if (a===undefined || a==='') return;
+      const r = div({style:{display:'flex',gap:'10px',padding:'6px 0',borderTop:'1px solid #F1F1F1',fontSize:'14px',lineHeight:'1.45'}});
+      r.appendChild(div({style:{fontWeight:'700',minWidth:'110px'}},e.name)); r.appendChild(div({style:{whiteSpace:'pre-wrap'}},String(a))); card.appendChild(r); });
+    body.appendChild(card);
+  });
+}
+function fbsCsv() {
+  const esc = v => `"${String(v==null?'':v).replace(/"/g,'""')}"`;
+  const rows = [['Name','Submitted',...FBS.map(q=>q.q)]];
+  (S.fbsAll||[]).forEach(e => rows.push([e.name, e.submitted?'Yes':'No', ...FBS.map(q => (e.answers||{})[q.id])]));
+  const blob = new Blob(['\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\n')], { type:'text/csv' });
+  const a = el('a',{href:URL.createObjectURL(blob),download:`tuck-shop-staff-feedback-${FB_YEAR}.csv`}); document.body.appendChild(a); a.click(); a.remove();
+}
+
 // ─── RENDER ───────────────────────────────────────────
 function render() {
   const app=document.getElementById('app');
@@ -4179,7 +4303,7 @@ function render() {
     'detail':pageDetail,'add':pageAdd,'edit':pageEdit,
     'pin':pagePin,'settings':pageSettings,
     'menu':pageMenu,'menu-checkout':pageMenuCheckout,'menu-ok':pageMenuOk,'menu-camp':pageMenuCamp,'sr-home':pageSrHome,
-    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,'fb':pageFeedback,
+    'kitchen':pageKitchen,'menu-edit':pageMenuEdit,'fb':pageFeedback,'fbs':pageFeedbackStaff,
     'ledger':pageLedger,'currency':pageCurrency,'tribe-ledger':pageTribeLedger,'owing':pageOwing,'repay':pageRepay,
     'runs':pageRuns,'run-new':pageRunNew,'run':pageRun,'run-edit':pageRunEdit
   };
@@ -4193,7 +4317,7 @@ function render() {
 
 // ─── BOOT ─────────────────────────────────────────────
 // Inventory is only downloaded for staff pages; camper menu links skip it (it carries every item photo)
-const CUSTOMER_PAGES = ['sr-home','menu-camp','menu','menu-checkout','menu-ok','fb'];
+const CUSTOMER_PAGES = ['sr-home','menu-camp','menu','menu-checkout','menu-ok','fb','fbs'];
 let _itemsSub = null;
 function ensureItems() {
   if (!_itemsSub) _itemsSub = subscribeItems().catch(e => { console.error(e); _itemsSub = null; S.items = S.items || []; })
@@ -4203,7 +4327,7 @@ function ensureItems() {
 async function loadAndStart() {
   render(); // show loading
   const bootParams = new URLSearchParams(window.location.search), bootMode = (bootParams.get('mode')||'').toLowerCase();
-  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootParams.has('jr') || bootParams.has('fb') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
+  if (!(bootParams.has('sr') || bootParams.has('p') || bootParams.has('staff') || bootParams.has('jr') || bootParams.has('fb') || bootParams.has('fbs') || bootMode==='menu' || bootMode==='kiosk')) await ensureItems();
 
   const sess=localStorage.getItem(LS_SESS);
   S.isAdmin=!!(sess&&parseInt(sess)>Date.now());
@@ -4214,7 +4338,9 @@ async function loadAndStart() {
   // Direct-mode links via URL params
   const params=new URLSearchParams(window.location.search);
   const mode=(params.get('mode')||'').toLowerCase();
-  if(params.has('fb')){
+  if(params.has('fbs')){
+    S.fbMode = true; S.kiosk = true; S.fbs = {}; S.page = 'fbs';
+  } else if(params.has('fb')){
     S.fbMode = true; S.kiosk = true; S.fb = {}; S.page = 'fb';
   } else if(params.has('jr')){
     S.jrMode = true; S.kiosk = true; S.menuCamp = 'JuYoung'; S.cart = {}; const sh = shopsForCamp('JuYoung');
@@ -4239,7 +4365,7 @@ async function loadAndStart() {
 
 // AUTO-UPDATE — GitHub Pages lets browsers keep an old copy for 10 min. On open, fetch the live page
 // fresh; if its version differs, reload once on a new URL (same link params) so the new copy loads.
-const APP_VERSION = '1797863999';
+const APP_VERSION = '1797929644';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?vc=' + Date.now(), { cache:'no-store' })).text();
